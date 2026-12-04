@@ -2,7 +2,16 @@
 
 一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。
 
-当前为 **v0.1 本机验证版**，不是完整功能平替，也尚未公开发布。
+当前为 **v0.1 群内测版**，不是完整功能平替。代码仓库已公开，提供 beta DMG；正式签名和公证仍待补齐。
+
+## 下载试用（普通用户推荐）
+
+1. 打开 [Beta 1 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.1.0-beta.1)。
+2. 下载 `SnapFlow-0.1.0-beta.1.dmg`。
+3. 打开 DMG，把 SnapFlow 拖进“应用程序”，再从启动台打开。
+4. 按 `⌃⌥1` 开始区域截图，按自己的意愿授权屏幕录制权限。
+
+仅支持 **Apple Silicon Mac + macOS 14+**。这是 ad-hoc 本地签名的群内测包，尚未完成 Apple 公证；如果系统阻止打开，请不要执行安全绕过命令，把完整提示和系统版本反馈到 Issues。
 
 ## 已实现
 
@@ -27,13 +36,20 @@
 要求 macOS 14+ 与 Swift 命令行工具，不需要完整 Xcode，无第三方依赖。
 
 ```bash
-cd qiaomu-lab/snapflow
+git clone https://github.com/jackeyunjie/snapflow.git
+cd snapflow
 swift build
 ./scripts/build-app.sh release
 open dist/SnapFlow.app
 ```
 
 构建脚本会生成图标、组装 `.app`，并做 **ad-hoc 本地签名**。这不是 Apple Developer 签名和公证；分享给别人前仍需补齐正式分发流程。
+
+重新制作同样的 beta DMG：
+
+```bash
+./scripts/package-beta.sh
+```
 
 ## 使用
 
