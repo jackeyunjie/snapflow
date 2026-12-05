@@ -1,0 +1,53 @@
+import Foundation
+
+struct CLIEnvelope<Result: Encodable>: Encodable {
+    let ok: Bool
+    let command: String
+    let result: Result
+}
+
+struct CLIErrorResult: Encodable {
+    let code: String
+    let message: String
+}
+
+struct CLIErrorEnvelope: Encodable {
+    let ok: Bool
+    let error: CLIErrorResult
+}
+
+enum CLIOutput {
+    static func data<Value: Encodable>(for value: Value) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(value)
+    }
+
+    static func success<Result: Encodable>(command: String, result: Result) -> Never {
+        do {
+            let data = try data(for: CLIEnvelope(ok: true, command: command, result: result))
+            try write(data, to: .standardOutput)
+            exit(0)
+        } catch {
+            fail(CLIError.encodingFailed(error.localizedDescription), command: command)
+        }
+    }
+
+    static func fail(_ error: Error, command: String = "cli") -> Never {
+        let cliError = CLIError.wrap(error)
+        let envelope = CLIErrorEnvelope(
+            ok: false,
+            error: CLIErrorResult(code: cliError.code, message: cliError.message)
+        )
+        if let data = try? data(for: envelope) {
+            try? write(data, to: .standardError)
+        }
+        exit(cliError.exitCode)
+    }
+
+    private static func write(_ data: Data, to handle: FileHandle) throws {
+        try handle.write(contentsOf: data)
+        try handle.write(contentsOf: Data([0x0A]))
+    }
+}

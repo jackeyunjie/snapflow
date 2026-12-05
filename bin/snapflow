@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ ! -x "$ROOT/dist/SnapFlow.app/Contents/MacOS/SnapFlow" ]]; then
+  "$ROOT/scripts/build-app.sh" release >&2
+fi
+exec "$ROOT/dist/SnapFlow.app/Contents/MacOS/SnapFlow" "$@"

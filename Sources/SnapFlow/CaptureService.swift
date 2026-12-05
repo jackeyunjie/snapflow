@@ -7,15 +7,21 @@ final class CaptureService: NSObject {
     var onFailure: ((Error) -> Void)?
     var onCancel: (() -> Void)?
 
+    var allowsPermissionPrompt = true
+
     private var selectionWindow: NSPanel?
     private var generation: UInt = 0
     private var lastOperation: (() -> Void)?
 
     func captureFullscreen() {
-        let token = begin { [weak self] in self?.captureFullscreen() }
+        captureFullscreen(displayID: nil)
+    }
+
+    func captureFullscreen(displayID: UInt32?) {
+        let token = begin { [weak self] in self?.captureFullscreen(displayID: displayID) }
         Task { @MainActor in
             do {
-                let screen = try currentScreen()
+                let screen = try currentScreen(displayID: displayID)
                 let image = try await captureDisplay(screen: screen)
                 guard token == generation else { return }
                 onCapture?(CaptureResult(image: image, source: .fullscreen))
@@ -44,6 +50,45 @@ final class CaptureService: NSObject {
                 }
                 selectionWindow = window
                 window.present()
+            } catch {
+                guard token == generation else { return }
+                onFailure?(mapped(error))
+            }
+        }
+    }
+
+    func captureArea(rect: CGRect, displayID: UInt32?) {
+        let token = begin { [weak self] in self?.captureArea(rect: rect, displayID: displayID) }
+        Task { @MainActor in
+            do {
+                let screen = try currentScreen(displayID: displayID)
+                let background = try await captureDisplay(screen: screen)
+                guard token == generation else { return }
+                let bounds = CGRect(origin: .zero, size: screen.frame.size)
+                let requested = rect.standardized
+                guard requested.width >= 1, requested.height >= 1, bounds.contains(requested) else {
+                    throw CaptureError.invalidSelection
+                }
+                let scaleX = background.size.width / screen.frame.width
+                let scaleY = background.size.height / screen.frame.height
+                let crop = CGRect(
+                    x: (requested.minX * scaleX).rounded(.down),
+                    y: (requested.minY * scaleY).rounded(.down),
+                    width: (requested.width * scaleX).rounded(),
+                    height: (requested.height * scaleY).rounded()
+                ).integral
+                guard let source = background.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    throw CaptureError.invalidSelection
+                }
+                let bounded = crop.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
+                guard !bounded.isEmpty, bounded.width >= 1, bounded.height >= 1,
+                      let cropped = source.cropping(to: bounded) else {
+                    throw CaptureError.invalidSelection
+                }
+                onCapture?(CaptureResult(
+                    image: NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height)),
+                    source: .area
+                ))
             } catch {
                 guard token == generation else { return }
                 onFailure?(mapped(error))
@@ -95,8 +140,12 @@ final class CaptureService: NSObject {
     }
 
     func listAvailableWindows() async throws -> [SCWindow] {
-        try await shareableContent().windows.filter {
-            $0.windowLayer == 0 && $0.frame.width >= 60 && $0.frame.height >= 60
+        let ownBundle = Bundle.main.bundleIdentifier
+        return try await shareableContent().windows.filter {
+            $0.windowLayer == 0 && $0.frame.width >= 60 && $0.frame.height >= 60 &&
+            $0.owningApplication?.bundleIdentifier != ownBundle &&
+            $0.owningApplication?.applicationName != "WindowManager" &&
+            $0.title != "Gesture Blocking Overlay" && $0.title != "App Icon Window"
         }
     }
 
@@ -109,10 +158,11 @@ final class CaptureService: NSObject {
                 guard let selected = content.windows.first(where: { $0.windowID == id }) else {
                     throw CaptureError.windowUnavailable
                 }
+                let targetScreen = self.screen(for: selected) ?? screen
                 let filter = SCContentFilter(desktopIndependentWindow: selected)
-                let configuration = configuration(scale: screen.backingScaleFactor)
-                configuration.width = max(64, Int(selected.frame.width * screen.backingScaleFactor))
-                configuration.height = max(64, Int(selected.frame.height * screen.backingScaleFactor))
+                let configuration = configuration(scale: targetScreen.backingScaleFactor)
+                configuration.width = max(64, Int(selected.frame.width * targetScreen.backingScaleFactor))
+                configuration.height = max(64, Int(selected.frame.height * targetScreen.backingScaleFactor))
                 let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
                 guard token == generation else { return }
                 onCapture?(CaptureResult(image: Self.normalized(image), source: .window))
@@ -135,7 +185,15 @@ final class CaptureService: NSObject {
         return generation
     }
 
-    private func currentScreen() throws -> NSScreen {
+    private func currentScreen(displayID: UInt32? = nil) throws -> NSScreen {
+        if let displayID {
+            guard let screen = NSScreen.screens.first(where: {
+                $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == displayID
+            }) else {
+                throw CaptureError.displayUnavailable
+            }
+            return screen
+        }
         let location = NSEvent.mouseLocation
         guard let screen = NSScreen.screens.first(where: { NSMouseInRect(location, $0.frame, false) }) ?? NSScreen.main else {
             throw CaptureError.displayUnavailable
@@ -143,8 +201,24 @@ final class CaptureService: NSObject {
         return screen
     }
 
+    private func screen(for window: SCWindow) -> NSScreen? {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let cocoaFrame = CGRect(
+            x: window.frame.minX,
+            y: primaryHeight - window.frame.maxY,
+            width: window.frame.width,
+            height: window.frame.height
+        )
+        return NSScreen.screens.max { lhs, rhs in
+            let lhsArea = lhs.frame.intersection(cocoaFrame).width * lhs.frame.intersection(cocoaFrame).height
+            let rhsArea = rhs.frame.intersection(cocoaFrame).width * rhs.frame.intersection(cocoaFrame).height
+            return lhsArea < rhsArea
+        }
+    }
+
     private func shareableContent() async throws -> SCShareableContent {
         if !CGPreflightScreenCaptureAccess() {
+            guard allowsPermissionPrompt else { throw CaptureError.permissionRequired }
             let granted = CGRequestScreenCaptureAccess()
             guard granted else { throw CaptureError.permissionRequired }
         }

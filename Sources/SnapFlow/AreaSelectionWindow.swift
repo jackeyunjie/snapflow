@@ -75,6 +75,11 @@ private final class AreaSelectionView: NSView {
     init(image: NSImage) {
         self.image = image
         super.init(frame: .zero)
+        setAccessibilityEnabled(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("区域截图选择层")
+        setAccessibilityHelp("拖拽或空格创建选区；方向键移动，加减键调整大小，Enter 确认，Esc 取消")
+        updateAccessibility()
     }
 
     required init?(coder: NSCoder) { nil }
@@ -92,7 +97,7 @@ private final class AreaSelectionView: NSView {
         NSColor.black.withAlphaComponent(0.48).setFill()
         bounds.fill()
 
-        let hint = "拖拽框选 · Enter 确认 · Esc 取消"
+        let hint = "拖拽或空格创建 · 方向键移动 · +/- 调整 · Enter 确认 · Esc 取消"
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 14, weight: .medium),
             .foregroundColor: NSColor.white
@@ -178,6 +183,7 @@ private final class AreaSelectionView: NSView {
         case .resize(let index):
             selection = resized(initialSelection, handle: index, to: point)
         }
+        updateAccessibility()
         needsDisplay = true
     }
 
@@ -198,11 +204,72 @@ private final class AreaSelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        let step = event.modifierFlags.contains(.shift) ? 10.0 : 1.0
         switch event.keyCode {
-        case 53: onFinish?(nil)
-        case 36, 76: onFinish?(selection)
-        default: super.keyDown(with: event)
+        case 53:
+            onFinish?(nil)
+            return
+        case 49:
+            if selection == nil { selection = defaultSelection() }
+        case 24:
+            resizeSelection(by: 10)
+        case 27:
+            resizeSelection(by: -10)
+        case 123, 124, 125, 126:
+            if selection == nil { selection = defaultSelection() }
+            moveSelection(event.keyCode, step: step)
+        case 36, 76:
+            if selection == nil { selection = defaultSelection() }
+            onFinish?(selection)
+            return
+        default:
+            super.keyDown(with: event)
+            return
         }
+        updateAccessibility()
+        needsDisplay = true
+    }
+
+    private func updateAccessibility() {
+        guard let selection else {
+            setAccessibilityValue("尚未创建选区")
+            return
+        }
+        setAccessibilityValue("选区 x \(Int(selection.minX))，y \(Int(selection.minY))，宽 \(Int(selection.width))，高 \(Int(selection.height))")
+    }
+
+    private func defaultSelection() -> CGRect {
+        let width = max(40, bounds.width * 0.6)
+        let height = max(40, bounds.height * 0.6)
+        return CGRect(x: (bounds.width - width) / 2, y: (bounds.height - height) / 2, width: width, height: height).integral
+    }
+
+    private func moveSelection(_ keyCode: UInt16, step: Double) {
+        guard var rect = selection else { return }
+        switch keyCode {
+        case 123: rect.origin.x -= step
+        case 124: rect.origin.x += step
+        case 125: rect.origin.y -= step
+        case 126: rect.origin.y += step
+        default: return
+        }
+        rect.origin.x = min(max(0, rect.minX), bounds.width - rect.width)
+        rect.origin.y = min(max(0, rect.minY), bounds.height - rect.height)
+        selection = rect
+    }
+
+    private func resizeSelection(by amount: Double) {
+        guard var rect = selection else {
+            selection = defaultSelection()
+            return
+        }
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        rect.size.width = min(bounds.width, max(20, rect.width + amount))
+        rect.size.height = min(bounds.height, max(20, rect.height + amount))
+        rect.origin = CGPoint(x: center.x - rect.width / 2, y: center.y - rect.height / 2)
+        rect.origin.x = min(max(0, rect.minX), bounds.width - rect.width)
+        rect.origin.y = min(max(0, rect.minY), bounds.height - rect.height)
+        selection = rect
     }
 
     private func clamped(_ point: CGPoint) -> CGPoint {

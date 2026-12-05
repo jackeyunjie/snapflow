@@ -29,24 +29,11 @@ struct ProjectDocument: Codable {
               annotations.count <= 10_000,
               nextCounter >= 1 && nextCounter <= 1_000_000,
               Self.valid(style: style),
-              annotations.allSatisfy(Self.valid(annotation:)),
-              let source = CGImageSourceCreateWithData(imagePNG as CFData, nil),
-              CGImageSourceGetCount(source) > 0,
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
-              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,
-              width.intValue > 0,
-              height.intValue > 0,
-              width.intValue <= 32_768,
-              height.intValue <= 32_768,
-              width.intValue * height.intValue <= Self.maximumPixels,
-              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+              annotations.allSatisfy(Self.valid(annotation:)) else {
             throw ProjectError.invalidData
         }
-        let document = CaptureDocument(image: NSImage(
-            cgImage: cgImage,
-            size: NSSize(width: cgImage.width, height: cgImage.height)
-        ))
+        let image = try Self.decodeImage(from: imagePNG)
+        let document = CaptureDocument(image: image)
         document.annotations = annotations
         document.style = style
         document.nextCounter = nextCounter
@@ -63,20 +50,47 @@ struct ProjectDocument: Codable {
     }
 
     static func open(from url: URL) throws -> CaptureDocument {
+        let data = try readFile(at: url)
+        return try JSONDecoder().decode(ProjectDocument.self, from: data).makeDocument()
+    }
+
+    static func readImage(at url: URL) throws -> NSImage {
+        try decodeImage(from: try readFile(at: url))
+    }
+
+    private static func readFile(at url: URL) throws -> Data {
         let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard fileSize > 0, fileSize <= maximumFileBytes else { throw ProjectError.invalidData }
         let data = try Data(contentsOf: url)
         guard data.count <= maximumFileBytes else { throw ProjectError.invalidData }
-        return try JSONDecoder().decode(ProjectDocument.self, from: data).makeDocument()
+        return data
     }
 
-    private static func valid(style: CanvasStyle) -> Bool {
+    private static func decodeImage(from data: Data) throws -> NSImage {
+        guard data.count <= maximumFileBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? NSNumber,
+              let height = properties[kCGImagePropertyPixelHeight] as? NSNumber,
+              width.intValue > 0,
+              height.intValue > 0,
+              width.intValue <= 32_768,
+              height.intValue <= 32_768,
+              width.intValue * height.intValue <= maximumPixels,
+              let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw ProjectError.invalidData
+        }
+        return NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+    }
+
+    static func valid(style: CanvasStyle) -> Bool {
         style.padding.isFinite && (0...160).contains(style.padding) &&
         style.cornerRadius.isFinite && (0...48).contains(style.cornerRadius) &&
         style.shadow.isFinite && (0...1).contains(style.shadow)
     }
 
-    private static func valid(annotation: Annotation) -> Bool {
+    static func valid(annotation: Annotation) -> Bool {
         guard annotation.points.count <= 100_000,
               annotation.text.count <= 100_000,
               annotation.number >= 0 && annotation.number <= 1_000_000,

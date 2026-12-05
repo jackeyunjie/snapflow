@@ -2,6 +2,10 @@ import AppKit
 
 setvbuf(stdout, nil, _IONBF, 0)
 
+if AgentCLI.handles(CommandLine.arguments) {
+    AgentCLI.run(CommandLine.arguments)
+}
+
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 let appDelegate = MainActor.assumeIsolated { AppDelegate() }
@@ -117,6 +121,34 @@ if CommandLine.arguments.contains("--safety-smoke") {
         FileHandle.standardError.write("Safety smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
         exit(2)
     }
+}
+
+if CommandLine.arguments.contains("--keyboard-smoke") {
+    let document = CaptureDocument(image: SampleFactory.makeImage())
+    document.annotations = [Annotation(kind: .arrow, start: CGPoint(x: 100, y: 100), end: CGPoint(x: 200, y: 150))]
+    document.selectedAnnotationID = document.annotations[0].id
+    let canvas = AnnotationCanvas(document: document)
+    canvas.tool = .select
+    canvas.frame = NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let window = NSWindow(contentRect: canvas.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    window.contentView = canvas
+    window.makeFirstResponder(canvas)
+    for (keyCode, expected) in [(UInt16(124), CGPoint(x: 110, y: 100)), (123, CGPoint(x: 100, y: 100)), (126, CGPoint(x: 100, y: 110)), (125, CGPoint(x: 100, y: 100))] {
+        guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.shift], timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: keyCode) else {
+            fatalError("Could not create keyboard event")
+        }
+        window.sendEvent(event)
+        guard document.annotations[0].start == expected else {
+            fatalError("Keyboard direction mismatch for keyCode \(keyCode): \(document.annotations[0].start)")
+        }
+    }
+    canvas.display()
+    guard let summary = canvas.accessibilityValue() as? String, summary.contains("已选箭头") else {
+        fatalError("Selected annotation summary is unavailable")
+    }
+    window.close()
+    print("Keyboard smoke PASS: left/right/up/down, Shift acceleration, selected summary")
+    exit(0)
 }
 
 var diagnosticCaptureService: CaptureService?

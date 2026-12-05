@@ -40,6 +40,10 @@ final class AnnotationCanvas: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor(calibratedRed: 0.09, green: 0.10, blue: 0.13, alpha: 1).cgColor
+        setAccessibilityEnabled(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("截图标注画布")
+        setAccessibilityHelp("先通过工具栏选择工具。选中标注后可用方向键移动，Shift 加速，Delete 删除")
     }
 
     required init?(coder: NSCoder) { nil }
@@ -91,6 +95,7 @@ final class AnnotationCanvas: NSView {
             path.setLineDash([6, 4], count: 2, phase: 0)
             path.stroke()
         }
+        updateAccessibility()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -219,9 +224,39 @@ final class AnnotationCanvas: NSView {
         case 53:
             document.pendingCrop = nil
             document.selectedAnnotationID = nil
+        case 123, 124, 125, 126:
+            moveSelected(event.keyCode, step: event.modifierFlags.contains(.shift) ? 10 : 1)
         default:
             super.keyDown(with: event)
         }
+        needsDisplay = true
+    }
+
+    private func updateAccessibility() {
+        var value = "共 \(document.annotations.count) 个标注"
+        if let selectedID = document.selectedAnnotationID,
+           let selected = document.annotations.first(where: { $0.id == selectedID }) {
+            value += "；已选\(selected.kind.title)"
+        } else {
+            value += "；当前未选中标注"
+        }
+        setAccessibilityValue(value)
+    }
+
+    private func moveSelected(_ keyCode: UInt16, step: Double) {
+        guard document.selectedAnnotationID != nil else {
+            NSSound.beep()
+            return
+        }
+        let delta: CGPoint
+        switch keyCode {
+        case 123: delta = CGPoint(x: -step, y: 0)
+        case 124: delta = CGPoint(x: step, y: 0)
+        case 125: delta = CGPoint(x: 0, y: -step)
+        case 126: delta = CGPoint(x: 0, y: step)
+        default: return
+        }
+        document.moveSelected(by: delta)
         needsDisplay = true
     }
 

@@ -1,0 +1,4 @@
+interface:
+  display_name: "SnapFlow"
+  short_description: "用 SnapFlow 截图、OCR、本机编辑并安全交付图像"
+  default_prompt: "Use $snapflow to capture a window, inspect it with OCR, and return the edited image safely."

@@ -2,12 +2,12 @@
 
 一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。
 
-当前为 **v0.1 群内测版**，不是完整功能平替。代码仓库已公开，提供 beta DMG；正式签名和公证仍待补齐。
+当前为 **v0.2.0-beta.1 群内测版**，不是完整功能平替。代码仓库已公开，提供 beta DMG；正式签名和公证仍待补齐。
 
 ## 下载试用（普通用户推荐）
 
-1. 打开 [Beta 1 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.1.0-beta.1)。
-2. 下载 `SnapFlow-0.1.0-beta.1.dmg`。
+1. 打开 [0.2.0 Beta 1 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.2.0-beta.1)。
+2. 下载 `SnapFlow-0.2.0-beta.1.dmg`。
 3. 打开 DMG，把 SnapFlow 拖进“应用程序”，再从启动台打开。
 4. 按 `⌃⌥1` 开始区域截图，按自己的意愿授权屏幕录制权限。
 
@@ -16,11 +16,12 @@
 ## 已实现
 
 - 菜单栏常驻；区域、当前显示器全屏、窗口截图。
-- 区域冻结画面框选、八向调整、Enter 确认、Esc 取消；Retina 像素裁切。
-- 窗口高亮、点选和取消；过滤 WindowManager 辅助表面。
+- 区域冻结画面框选、八向调整、Enter 确认、Esc 取消；Retina 像素裁切；也支持空格创建、方向键移动和 `+`/`-` 调整。
+- 窗口高亮、点选和取消；Tab/Shift-Tab 切换、Enter 截取；过滤 WindowManager 辅助表面。
 - 截图后右下角 Quick Access：复制 PNG/文件、另存、编辑、钉图、关闭。
 - 本地历史：恢复、复制、编辑、钉图；删除时移入废纸篓。
 - 标注：选择、移动、删除、撤销/重做、箭头、矩形、椭圆、文字、递增序号、高亮、画笔、像素化。
+- 编辑器提供原生标注列表；选中后可用方向键移动，Shift 加速。
 - 美化与导出：裁切、渐变背景、留白、圆角、阴影、PNG/JPEG。
 - `.snapflow` 可编辑项目，可通过 macOS 文件关联重新打开。
 - Vision 本机中英文 OCR；可复制文本，或把图片和 OCR 文本同时放入剪贴板交给 AI。
@@ -51,6 +52,28 @@ open dist/SnapFlow.app
 ./scripts/package-beta.sh
 ```
 
+## Agent 调用（本地开发版）
+
+自 `v0.2.0-beta.1` 起提供可组合的 JSON CLI。仓库内的 `bin/snapflow` 面向开发和 Agent 调用；DMG 不安装全局命令，也不修改 PATH。暂不提供 MCP 服务。
+
+```bash
+./scripts/build-app.sh release
+./bin/snapflow doctor --json
+./bin/snapflow windows list --json
+./bin/snapflow capture --mode window --window-id <实际ID> --output ./window.png --json
+./bin/snapflow ocr ./window.png --json
+./bin/snapflow edit ./window.png --operations ./operations.json --output ./edited.png --json
+./bin/snapflow history --json
+```
+
+- `bin/snapflow` 可从任意当前目录调用；缺少构建产物时会自动构建，日志写 stderr。
+- 成功结果写 stdout，错误 JSON 写 stderr；退出码 0–7 分别表达成功、输入、权限、对象不存在、捕获/编码、输出已存在和 OCR 无文字。
+- `--dry-run` 只验证执行计划，不截图或写文件；默认拒绝覆盖，只有明确指定 `--overwrite` 才替换输出。
+- CLI 不自动请求权限、不启动菜单栏或热键、不修改剪贴板；缺权限时返回 `PERMISSION_REQUIRED`，由用户打开 App 授权。
+- 编辑操作支持样式、箭头、矩形、椭圆、文字、序号、高亮、画笔、像素化和裁切；坐标为图像像素、顶部原点。
+
+给 Agent 的操作流程和三个示例见 `skills/snapflow/SKILL.md`。该 Skill 只使用仓库内 CLI，不上传、不删除、不发消息、不做后台监控。
+
 ## 使用
 
 1. 从欢迎页点“开始区域截图”，或按 `⌃⌥1`。
@@ -79,6 +102,7 @@ open dist/SnapFlow.app
 .build/debug/SnapFlow --project-smoke
 .build/debug/SnapFlow --ocr-sample
 .build/debug/SnapFlow --safety-smoke
+.build/debug/SnapFlow --keyboard-smoke
 
 # 界面诊断
 SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --quick-access-sample
@@ -109,7 +133,7 @@ SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --editor-sample
 - 外部应用拖放：已确认 `onDrag` 与原生拖拽会话会启动，但自动验收未证明落到 Finder 后生成文件；因此不把这一项标为通过。
 - 多显示器窗口选择目前只做了坐标实现，未在第二台物理显示器上实测。
 - 没有模拟“用户拒绝屏幕录制权限”的系统状态；恢复入口已接入，但拒绝分支尚未实测。
-- 未做压力测试、辅助功能完整审计、正式签名、公证和公开分发。
+- 未做压力测试和完整辅助功能审计；群内测使用 ad-hoc 本地签名，尚未完成 Apple 正式签名和公证。
 
 ## 结构
 

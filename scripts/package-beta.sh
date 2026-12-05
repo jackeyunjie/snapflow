@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-VERSION="${1:-0.1.0-beta.1}"
+VERSION="${1:-0.2.0-beta.1}"
 APP_NAME="SnapFlow.app"
 DMG="$ROOT/dist/SnapFlow-$VERSION.dmg"
 STAGE="$ROOT/Artifacts/dmg-root"

@@ -158,6 +158,7 @@ private struct EditorView: View {
     @State private var color = Color(red: 0.98, green: 0.22, blue: 0.28)
     @State private var lineWidth = 5.0
     @State private var editingAnnotation: Annotation?
+    @FocusState private var canvasFocused: Bool
 
     private let tools: [AnnotationKind] = [.select, .arrow, .rectangle, .ellipse, .text, .counter, .highlighter, .pencil, .pixelate, .crop]
 
@@ -174,6 +175,7 @@ private struct EditorView: View {
                         .tint(tool == item ? .accentColor : .secondary)
                         .background(tool == item ? Color.accentColor.opacity(0.14) : .clear)
                         .clipShape(RoundedRectangle(cornerRadius: 7))
+                        .accessibilityHint(item == .select ? "选中标注后用方向键移动，Shift 加速" : "切换到\(item.title)工具")
                     }
                     Divider().frame(height: 24)
                     Button("撤销") { document.undo() }.disabled(!document.canUndo)
@@ -196,6 +198,8 @@ private struct EditorView: View {
                         editingAnnotation = document.annotations.first(where: { $0.id == id })
                     }
                 )
+                .focusable()
+                .focused($canvasFocused)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(1)
 
@@ -228,6 +232,19 @@ private struct EditorView: View {
             .padding(12)
         }
         .frame(minWidth: 960, minHeight: 620)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+            guard tool == .select else { return .ignored }
+            let step: Double = press.modifiers.contains(.shift) ? 10 : 1
+            let delta: CGPoint
+            switch press.key {
+            case .leftArrow: delta = CGPoint(x: -step, y: 0)
+            case .rightArrow: delta = CGPoint(x: step, y: 0)
+            case .upArrow: delta = CGPoint(x: 0, y: step)
+            case .downArrow: delta = CGPoint(x: 0, y: -step)
+            default: return .ignored
+            }
+            return document.moveSelected(by: delta) ? .handled : .ignored
+        }
         .sheet(item: $editingAnnotation) { annotation in
             TextEditSheet(annotation: annotation) { text in
                 document.checkpoint()
@@ -275,10 +292,33 @@ private struct EditorView: View {
                     Divider()
                     Text("已选：\(selected.kind.title)")
                         .font(.system(size: 13, weight: .semibold))
+                    Text("方向键移动 · Shift 加速")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     if selected.kind == .text {
                         Button("编辑文字") { editingAnnotation = selected }
                     }
                     Button("删除此标注", role: .destructive) { document.deleteSelected() }
+                }
+
+                if !document.annotations.isEmpty {
+                    Divider()
+                    Text("标注列表")
+                        .font(.system(size: 13, weight: .semibold))
+                    ForEach(document.annotations) { annotation in
+                        Button {
+                            tool = .select
+                            document.selectedAnnotationID = annotation.id
+                            canvasFocused = true
+                        } label: {
+                            Text(annotationAccessibilityLabel(annotation))
+                                .font(.caption)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(annotation.id == document.selectedAnnotationID ? Color.accentColor : .primary)
+                        .accessibilityHint("选中此标注后可用方向键移动")
+                    }
                 }
 
                 if document.pendingCrop != nil {
@@ -301,6 +341,14 @@ private struct EditorView: View {
             }
             .padding(16)
         }
+    }
+
+    private func annotationAccessibilityLabel(_ annotation: Annotation) -> String {
+        var label = annotation.kind.title
+        if annotation.kind == .counter { label += " \(annotation.number)" }
+        if annotation.kind == .text { label += "：\(annotation.text)" }
+        label += "，宽 \(Int(annotation.bounds.width))，高 \(Int(annotation.bounds.height))"
+        return label
     }
 
     private func styleSlider(_ title: String, value: WritableKeyPath<CanvasStyle, Double>, range: ClosedRange<Double>, unit: String) -> some View {

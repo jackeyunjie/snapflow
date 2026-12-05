@@ -292,18 +292,28 @@ final class CaptureDocument: ObservableObject {
         self.selectedAnnotationID = nil
     }
 
-    func crop(to requestedRect: CGRect) {
+    @discardableResult
+    func moveSelected(by delta: CGPoint) -> Bool {
+        guard let selectedAnnotationID,
+              let index = annotations.firstIndex(where: { $0.id == selectedAnnotationID }) else { return false }
+        checkpoint()
+        annotations[index].offset(by: delta)
+        return true
+    }
+
+    @discardableResult
+    func crop(to requestedRect: CGRect) -> Bool {
         let bounds = CGRect(origin: .zero, size: image.size)
         let rect = requestedRect.standardized.intersection(bounds)
         guard rect.width >= 2, rect.height >= 2,
-              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
+              let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
         let topLeftRect = CGRect(
             x: rect.minX,
             y: bounds.height - rect.maxY,
             width: rect.width,
             height: rect.height
         ).integral
-        guard let cropped = source.cropping(to: topLeftRect) else { return }
+        guard let cropped = source.cropping(to: topLeftRect) else { return false }
         image = NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
         let delta = CGPoint(x: -rect.minX, y: -rect.minY)
         annotations = annotations.map { annotation in
@@ -312,5 +322,6 @@ final class CaptureDocument: ObservableObject {
             return moved
         }
         pendingCrop = nil
+        return true
     }
 }

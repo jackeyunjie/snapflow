@@ -68,13 +68,21 @@ private final class WindowSelectionView: NSView {
     private let image: NSImage
     private let targets: [WindowTarget]
     private var hovered: WindowTarget?
+    private var selectedIndex: Int?
     private var isArmed = false
     var onFinish: ((WindowTarget?) -> Void)?
 
     init(image: NSImage, targets: [WindowTarget]) {
         self.image = image
         self.targets = targets
+        self.hovered = targets.first
+        self.selectedIndex = targets.isEmpty ? nil : 0
         super.init(frame: .zero)
+        setAccessibilityEnabled(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("窗口截图选择层")
+        setAccessibilityHelp("Tab 或 Shift-Tab 切换窗口，Enter 截取，Esc 取消")
+        updateAccessibility()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
             self?.isArmed = true
         }
@@ -108,12 +116,16 @@ private final class WindowSelectionView: NSView {
             let title = hovered.window.title?.isEmpty == false ? " · \(hovered.window.title!)" : ""
             drawLabel("\(app)\(title)", at: CGPoint(x: hovered.rect.minX + 8, y: max(8, hovered.rect.minY - 40)))
         }
-        drawLabel("移动鼠标选择窗口 · 点击截取 · Esc 取消", at: CGPoint(x: 24, y: 24))
+        drawLabel("Tab 或点击选择窗口 · Enter 截取 · Esc 取消", at: CGPoint(x: 24, y: 24))
     }
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         hovered = target(at: point)
+        if let hovered {
+            selectedIndex = targets.firstIndex(where: { $0.window.windowID == hovered.window.windowID })
+        }
+        updateAccessibility()
         needsDisplay = true
     }
 
@@ -132,7 +144,34 @@ private final class WindowSelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onFinish?(nil) } else { super.keyDown(with: event) }
+        switch event.keyCode {
+        case 53:
+            onFinish?(nil)
+        case 48:
+            guard isArmed, !targets.isEmpty else { return }
+            let direction = event.modifierFlags.contains(.shift) ? -1 : 1
+            let current = selectedIndex ?? (direction > 0 ? -1 : 0)
+            let next = (current + direction + targets.count) % targets.count
+            selectedIndex = next
+            hovered = targets[next]
+            updateAccessibility()
+            needsDisplay = true
+        case 36, 76:
+            guard isArmed, let hovered else { return }
+            onFinish?(hovered)
+        default:
+            super.keyDown(with: event)
+        }
+    }
+
+    private func updateAccessibility() {
+        guard let hovered else {
+            setAccessibilityValue("没有可选窗口")
+            return
+        }
+        let application = hovered.window.owningApplication?.applicationName ?? "未知应用"
+        let title = hovered.window.title?.isEmpty == false ? "，\(hovered.window.title!)" : ""
+        setAccessibilityValue("当前窗口：\(application)\(title)，序号 \((selectedIndex ?? 0) + 1)/\(targets.count)")
     }
 
     private func drawLabel(_ string: String, at point: CGPoint) {
