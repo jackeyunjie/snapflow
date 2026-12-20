@@ -4,7 +4,7 @@
 
 当前公开试用版仍为 **v0.2.0-beta.1 群内测版**，不是完整功能平替。代码仓库已公开，提供 beta DMG；正式签名和公证仍待补齐。
 
-当前 `0.3.0-beta.1` 候选内测源码另外实现了小图 OCR 增强、多行字体编辑、录屏/GIF、滚动截图、飞书公开多维表格结构化导出，并提供 Windows 原生里程碑源码。这些开发能力尚未发布为新的公开安装包；Windows `0.2.0-preview.1` 已增加滚动截图、MP4/GIF、快捷键、复制、GUI OCR 和媒体历史，并完成单显示器真机验收，多显示器仍待验证。
+当前 `0.3.0-beta.1` 候选内测源码另外实现了小图 OCR 增强、多行字体编辑、录屏/GIF、滚动截图、飞书公开多维表格结构化导出，并提供 Windows 原生里程碑源码。这些开发能力尚未发布为新的公开安装包；Windows `0.3.0-preview.1` 已增加通用本地视频/浏览器播放知识萃取、standard/deep 两档、可选逐字稿、图片 OCR/去重、30 分钟分段录制、本地 API 和知识检索，同时保留滚动截图、MP4/GIF、AAC、快捷键、复制、GUI OCR 和媒体历史。多显示器、真实内容平台和 60/120 分钟仍待验证。
 
 ## 下载试用（普通用户推荐）
 
@@ -37,7 +37,7 @@
 - 屏幕录制：菜单中录制当前显示器，输出 MP4 或 GIF，显示计时、停止和取消；不含音频，最长 120 秒，GIF 1–30 fps、宽度 160–1920。取消不发布输出，GIF 转换失败时保留 MP4。
 - 滚动截图：固定选区，默认手动“下一屏”，自动滚动必须由用户主动开启；最多 60 屏或 120 秒。像素分块匹配置信度不足时安全停止，已有内容仍可完成，不把中间帧写入历史。
 - 飞书公开整表导出：系统 WebKit 使用独立非持久会话，不读取已有浏览器 Cookie；按视图可见列和原始顺序输出 `table.png`、`table.csv`、`table.json` 与原始附件。首版只支持公开 Base view 分享链接，不支持私有文档或通用网站。
-- Windows：`windows/SnapFlow.Windows/` 提供 .NET 8 WinForms 的截图、文字/箭头、滚动长图、MP4/GIF、复制、GUI OCR、媒体历史和 JSON CLI。`0.2.0-preview.1` 已在真实 Windows 10.0.22631、.NET SDK 8.0.205 下完成编译和单显示器 150% DPI 验收；未上传公开安装包。
+- Windows：`windows/SnapFlow.Windows/` 提供 .NET 8 WinForms 的截图、文字/箭头、滚动长图、MP4/GIF、视频知识萃取、本地 API、复制、GUI OCR、媒体历史和 JSON CLI。`0.3.0-preview.1` 已在真实 Windows 10.0.22631、.NET SDK 8.0.205 下完成编译和单显示器 150% DPI 验收；未上传公开安装包。
 
 ## 明确未包含
 
@@ -189,7 +189,7 @@ SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --scroll-sample
 - Windows 本机 OCR 已验证正常中英文、小图 2 倍放大、真实标注截图、空白退出码 7、缺失/损坏/超限输入错误。独立英文语言包未安装，测试中的英文由中文引擎识别。
 - 本轮没有修改公开 Release、上传安装包、commit 或 push。正式签名、多显示器、真实微信失败用户名原图和更多 OCR 语言环境仍未完成。
 
-### Windows 0.2.0-preview.1 补验（2026-12-20）
+### Windows 0.2.0-preview.2 补验（2026-12-20）
 
 - 新增统一选区、可配置全局快捷键、图片/文件复制、编辑器 OCR、滚动实时预览、MP4/GIF 和统一媒体历史。
 - 真实滚轮保存 1300×1017 长图；自动预览达到 7 屏。纯文本自动滚动连续接受 28 屏后在底部低置信度处安全停止。
@@ -209,7 +209,7 @@ SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --scroll-sample
 - `ScreenRecorder` / `VideoFrameWriter` / `GIFEncoder`：有边界的本机 MP4/GIF 录制、时间轴和编码。
 - `ScrollCaptureController` / `ScrollStitcher`：固定选区、手动/显式自动滚动、空间分块拼接与安全拒绝。
 - `WebTableExporter` / `TableExportOutput` / `Resources/FeishuPublicTable.js`：独立公开网页会话、结构化记录与附件提取、整表快照及安全目录发布。
-- `windows/SnapFlow.Windows/`：独立 .NET 8 WinForms `0.2.0-preview.1`，已在真实 Windows 完成截图、滚动长图、MP4/GIF、复制、OCR 和媒体历史的单显示器验收。
+- `windows/SnapFlow.Windows/`：独立 .NET 8 WinForms `0.3.0-preview.1`，已在真实 Windows 完成截图、滚动长图、MP4/GIF、视频知识萃取、30 分钟分段录制、本地 API、复制、OCR 和媒体历史的单显示器验收。
 - `AppDelegate` / `HotKeyService`：菜单栏、文件关联、快捷键和权限恢复。
 
 设计见 `docs/superpowers/specs/2026-12-02-snapflow-v01-design.md`；实施计划见 `docs/superpowers/plans/2026-12-02-snapflow-v01.md`。本轮升级设计与计划见 `docs/superpowers/specs/2026-12-06-capture-upgrade-design.md`、`docs/superpowers/plans/2026-12-06-capture-upgrade.md`。

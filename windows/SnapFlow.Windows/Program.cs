@@ -17,7 +17,7 @@ public sealed class MainForm : Form
     private readonly CaptureHistory history = new();
     private readonly MediaHistory mediaHistory = new();
     private readonly HotkeyService hotkeys = new();
-    private ScreenRecorder? activeRecorder;
+    private IRecordingSession? activeRecorder;
     private RecordingControlForm? recordingControl;
 
     public MainForm()
@@ -36,7 +36,7 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(24),
             Font = new Font("Microsoft YaHei UI", 13),
-            Text = "全屏、窗口、区域截图，支持文字、箭头、复制、PNG / JPEG 和本机 OCR。\n\n滚动截图支持实时预览；区域或全屏可录制 MP4 / GIF，最长 120 秒。\n\n全部保存在本机历史，不上传。"
+            Text = "全屏、窗口和区域截图，支持文字、箭头、复制、PNG / JPEG 和本机 OCR。\n\n滚动截图支持实时预览；区域或全屏可录制 MP4 / GIF，MP4 默认 2 分钟，可配置分钟上限。\n\n全部保存在本机历史，不上传。"
         };
         Controls.Add(explanation);
         Controls.Add(toolbar);
@@ -67,6 +67,8 @@ public sealed class MainForm : Form
         Hide();
         Rectangle region;
         CaptureMode mode;
+        RecordingAudioMode pickerAudioMode;
+        int pickerDuration;
         using (var picker = new RegionSelectionForm(initialMode))
         {
             if (picker.ShowDialog() != DialogResult.OK)
@@ -76,6 +78,8 @@ public sealed class MainForm : Form
             }
             region = picker.SelectedRegion;
             mode = picker.SelectedMode;
+            pickerAudioMode = picker.SelectedAudioMode;
+            pickerDuration = picker.SelectedDurationSeconds;
         }
         if (mode == CaptureMode.Screenshot)
         {
@@ -87,7 +91,7 @@ public sealed class MainForm : Form
             await CaptureScroll(region);
             return;
         }
-        await StartRecording(region, mode);
+        await StartRecording(region, mode, pickerAudioMode, pickerDuration);
     }
 
     private async Task CaptureScroll(Rectangle region)
@@ -110,7 +114,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task StartRecording(Rectangle region, CaptureMode mode)
+    private async Task StartRecording(Rectangle region, CaptureMode mode, RecordingAudioMode audioMode, int durationSeconds)
     {
         if (activeRecorder is not null)
         {
@@ -118,11 +122,11 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "已有录制任务，请先停止或取消。", "录制");
             return;
         }
-        var recorder = new ScreenRecorder();
+        IRecordingSession recorder = durationSeconds > 120 && mode == CaptureMode.Mp4 ? new SegmentedRecordingService() : new ScreenRecorder();
         activeRecorder = recorder;
         var format = mode == CaptureMode.Mp4 ? RecordingFormat.Mp4 : RecordingFormat.Gif;
-        var options = new RecordingOptions(format, region, 0, 12, 960, true, 120);
-        var control = new RecordingControlForm(recorder);
+        var options = new RecordingOptions(format, region, 0, 12, 960, true, mode == CaptureMode.Mp4 ? durationSeconds : 120, mode == CaptureMode.Mp4 ? audioMode : RecordingAudioMode.None);
+        var control = new RecordingControlForm(recorder, TimeSpan.FromSeconds(options.DurationSeconds));
         recordingControl = control;
         control.Show();
         try
@@ -142,7 +146,7 @@ public sealed class MainForm : Form
         }
     }
 
-    private async Task ObserveRecording(ScreenRecorder recorder)
+    private async Task ObserveRecording(IRecordingSession recorder)
     {
         try
         {

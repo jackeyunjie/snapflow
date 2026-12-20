@@ -21,6 +21,14 @@ internal static class MediaFoundationNative
     internal static readonly Guid VideoFormatH264 = new("34363248-0000-0010-8000-00aa00389b71");
     internal static readonly Guid VideoFormatRgb32 = new("00000016-0000-0010-8000-00aa00389b71");
     internal static readonly Guid VideoFormatNv12 = new("3231564e-0000-0010-8000-00aa00389b71");
+    internal static readonly Guid MediaTypeAudio = new("73647561-0000-0010-8000-00aa00389b71");
+    internal static readonly Guid AudioFormatAac = new("00001610-0000-0010-8000-00aa00389b71");
+    internal static readonly Guid AudioFormatPcm = new("00000001-0000-0010-8000-00aa00389b71");
+    internal static readonly Guid AudioNumChannels = new("37e48bf5-645e-4c5b-89de-ada9e29b696a");
+    internal static readonly Guid AudioSamplesPerSecond = new("5faeeae7-0290-4c31-9e8a-c534f68d9dba");
+    internal static readonly Guid AudioAverageBytesPerSecond = new("1aab75c8-cfef-451c-ab95-ac034b8e1731");
+    internal static readonly Guid AudioBlockAlignment = new("322de230-9eeb-43bd-ab7a-ff412251541d");
+    internal static readonly Guid AudioBitsPerSample = new("f2deb57f-40fa-4764-aa33-ed4f2d1ff669");
 
     [DllImport("ole32.dll")] private static extern int CoInitializeEx(IntPtr reserved, uint context);
     [DllImport("mfplat.dll")] internal static extern int MFStartup(uint version, uint flags = 0);

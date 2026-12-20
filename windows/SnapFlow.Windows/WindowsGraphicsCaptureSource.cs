@@ -32,9 +32,11 @@ public sealed class WindowsGraphicsCaptureSource : IDisposable
     {
         RecordingOptionsValidator.Validate(captureOptions);
         options = captureOptions;
-        screen = captureOptions.Region is Rectangle region
-            ? Screen.FromRectangle(region)
-            : Screen.AllScreens[captureOptions.DisplayIndex];
+        screen = captureOptions.WindowId != 0
+            ? Screen.FromHandle(new IntPtr(captureOptions.WindowId))
+            : captureOptions.Region is Rectangle region
+                ? Screen.FromRectangle(region)
+                : Screen.AllScreens[captureOptions.DisplayIndex];
         if (captureOptions.Region is Rectangle selected && !screen.Bounds.Contains(selected))
             throw new RecordingException("INVALID_INPUT", "录制区域必须位于单个显示器内。", 2);
         try
@@ -50,8 +52,16 @@ public sealed class WindowsGraphicsCaptureSource : IDisposable
             finally { D3D11Native.Release(dxgi); }
             var interop = GraphicsCaptureItem.As<IGraphicsCaptureItemInterop>();
             var id = GraphicsCaptureItemId;
-            var monitor = MonitorFromPoint(new NativePoint(screen.Bounds.X + screen.Bounds.Width / 2, screen.Bounds.Y + screen.Bounds.Height / 2), 2);
-            D3D11Native.Check(interop.CreateForMonitor(monitor, ref id, out var itemAbi), "GraphicsCaptureItem.CreateForMonitor");
+            IntPtr itemAbi;
+            if (captureOptions.WindowId != 0)
+            {
+                D3D11Native.Check(interop.CreateForWindow(new IntPtr(captureOptions.WindowId), ref id, out itemAbi), "GraphicsCaptureItem.CreateForWindow");
+            }
+            else
+            {
+                var monitor = MonitorFromPoint(new NativePoint(screen.Bounds.X + screen.Bounds.Width / 2, screen.Bounds.Y + screen.Bounds.Height / 2), 2);
+                D3D11Native.Check(interop.CreateForMonitor(monitor, ref id, out itemAbi), "GraphicsCaptureItem.CreateForMonitor");
+            }
             try { item = GraphicsCaptureItem.FromAbi(itemAbi); }
             finally { Marshal.Release(itemAbi); }
             framePool = Direct3D11CaptureFramePool.CreateFreeThreaded(
@@ -133,6 +143,7 @@ public sealed class WindowsGraphicsCaptureSource : IDisposable
 
     private Rectangle CaptureRectangle(int sourceWidth, int sourceHeight)
     {
+        if (options!.WindowId != 0) return new Rectangle(0, 0, sourceWidth, sourceHeight);
         var bounds = screen!.Bounds;
         var selected = options!.Region ?? bounds;
         var x = (int)((long)(selected.X - bounds.X) * sourceWidth / bounds.Width);

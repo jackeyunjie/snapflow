@@ -4,16 +4,18 @@ namespace SnapFlow.Windows;
 
 public sealed class RecordingControlForm : Form
 {
-    private readonly ScreenRecorder recorder;
+    private readonly IRecordingSession recorder;
+    private readonly TimeSpan duration;
     private readonly Label elapsed = new() { Text = "准备录制…", AutoSize = true, Margin = new Padding(8, 12, 8, 8) };
     private readonly Button stop = new() { Text = "停止", AutoSize = true, Margin = new Padding(5) };
     private readonly Button cancel = new() { Text = "取消", AutoSize = true, Margin = new Padding(5) };
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 200 };
     private bool closing;
 
-    public RecordingControlForm(ScreenRecorder recorder)
+    public RecordingControlForm(IRecordingSession recorder, TimeSpan recordingDuration)
     {
         this.recorder = recorder;
+        duration = recordingDuration;
         Text = "SnapFlow 录制";
         FormBorderStyle = FormBorderStyle.FixedToolWindow;
         ShowInTaskbar = false;
@@ -32,7 +34,7 @@ public sealed class RecordingControlForm : Form
         Location = new Point(Math.Max(screen.Left, screen.Right - 320), Math.Max(screen.Top, screen.Bottom - 100));
         timer.Tick += (_, _) =>
         {
-            elapsed.Text = $"{recorder.Elapsed:mm\\:ss} / 02:00";
+            elapsed.Text = $"{recorder.Elapsed:hh\\:mm\\:ss} / {duration:hh\\:mm\\:ss}";
             if (recorder.State is RecordingState.Finished or RecordingState.Failed or RecordingState.Cancelled) CloseFromRecorder();
         };
         timer.Start();

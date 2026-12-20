@@ -7,7 +7,7 @@ namespace SnapFlow.Windows;
 
 public static class AgentCLI
 {
-    private const string Version = "0.2.0-preview.1";
+    private const string Version = "0.3.0-preview.1";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -37,8 +37,9 @@ public static class AgentCLI
                         displayCount = Screen.AllScreens.Length,
                         networkRequired = false,
                         offlineCapable = true,
-                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr", "scroll", "record", "mp4", "gif", "clipboard", "gui-ocr", "hotkeys", "media-history" },
-                        notes = new[] { "本机处理，不上传", "滚动截图与录制最长 120 秒；多显示器和更多硬件仍待验收" }
+                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr", "scroll", "record", "mp4", "gif", "clipboard", "gui-ocr", "hotkeys", "media-history", "system-audio", "microphone-audio", "audio-mix", "aac", "video-ingest", "standard-extraction", "deep-extraction", "windows-speech-asr", "html5-playback", "long-record-30m", "local-api", "knowledge-search" },
+                        mediaTools = MediaToolsStatus(),
+                        notes = new[] { "本机处理；云端模型仅在显式配置后使用", "长录制已实测 30 分钟；60/120 分钟、真实内容平台和 2× 本地 ASR 质量仍待验收" }
                     });
                 case "windows":
                     if (options.Positionals.Count > 2 || options.Positionals.Count == 2 && options.Positionals[1] != "list")
@@ -60,12 +61,24 @@ public static class AgentCLI
                     return await Scroll(options);
                 case "record":
                     return await Record(options);
+                case "ingest":
+                    return await Ingest(options);
+                case "jobs":
+                    return await Jobs(options);
+                case "kb":
+                    return Knowledge(options);
+                case "serve":
+                    return await Serve(options);
                 case "history":
                     RequirePositionals(options, 1);
                     return Success("history", new { items = new MediaHistory().List() });
                 default:
                     throw new CommandException("USAGE_ERROR", $"未知命令：{options.Command}", 2);
             }
+        }
+        catch (IngestException error)
+        {
+            return Failure(error.Code, error.Message, error.ExitCode);
         }
         catch (RecordingException error)
         {
@@ -97,6 +110,115 @@ public static class AgentCLI
         }
     }
 
+    private static int Knowledge(Options options)
+    {
+        if (options.Positionals.Count != 3 || options.Positionals[1] != "search")
+            throw new CommandException("USAGE_ERROR", "用法：kb search <query> --root <知识包根目录> --json", 2);
+        var root = Path.GetFullPath(Required(options, "--root"));
+        return Success("kb search", new { items = new KnowledgeSearchService().Search(root, options.Positionals[2]) });
+    }
+
+    private static async Task<int> Serve(Options options)
+    {
+        RequirePositionals(options, 1);
+        var token = Environment.GetEnvironmentVariable("SNAPFLOW_API_TOKEN");
+        if (string.IsNullOrWhiteSpace(token)) throw new CommandException("INVALID_INPUT", "启动本地 API 前必须设置 SNAPFLOW_API_TOKEN。", 2);
+        var port = OptionalInt(options, "--port", 8787, 1024, 65535);
+        Console.WriteLine(JsonSerializer.Serialize(new { ok = true, command = "serve", result = new { url = $"http://127.0.0.1:{port}", status = "running" } }, JsonOptions));
+        await new LocalApiServer(new IngestJobStore(), token, port).RunAsync(CancellationToken.None);
+        return 0;
+    }
+
+    private static async Task<int> Ingest(Options options)
+    {
+        RequirePositionals(options, 1);
+        var inputText = options.Values.GetValueOrDefault("--input");
+        var url = options.Values.GetValueOrDefault("--url");
+        if (string.IsNullOrWhiteSpace(inputText) == string.IsNullOrWhiteSpace(url))
+            throw new CommandException("INVALID_INPUT", "--input 与 --url 必须且只能提供一个。", 2);
+        if (url is not null && (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")))
+            throw new CommandException("INVALID_INPUT", "--url 必须是 http 或 https 链接。", 2);
+        var depth = options.Values.GetValueOrDefault("--depth", "standard") switch
+        {
+            "standard" => ExtractionDepth.Standard,
+            "deep" => ExtractionDepth.Deep,
+            _ => throw new CommandException("INVALID_INPUT", "--depth 只支持 standard 或 deep。", 2)
+        };
+        var transcript = options.Values.GetValueOrDefault("--transcript", "none") switch
+        {
+            "none" => TranscriptMode.None,
+            "full" => TranscriptMode.Full,
+            _ => throw new CommandException("INVALID_INPUT", "--transcript 只支持 none 或 full。", 2)
+        };
+        var output = Path.GetFullPath(Required(options, "--output"));
+        var input = inputText is null ? null : Path.GetFullPath(inputText);
+        var acquisition = options.Values.GetValueOrDefault("--acquire", url is null ? "local" : "playback");
+        if (acquisition != (url is null ? "local" : "playback"))
+            throw new CommandException("INVALID_INPUT", "本地文件只支持 --acquire local；链接首版只支持 --acquire playback。", 2);
+        if (!double.TryParse(options.Values.GetValueOrDefault("--playback-speed", "1"), NumberStyles.Float, CultureInfo.InvariantCulture, out var playbackSpeed) || playbackSpeed is not (1 or 1.5 or 2))
+            throw new CommandException("INVALID_INPUT", "--playback-speed 只支持 1、1.5、2。", 2);
+        var maxSourceMinutes = OptionalInt(options, "--max-source-minutes", 120, 1, 1440);
+        var ingest = new IngestOptions(input, url, depth, transcript, output, options.Flags.Contains("--wait"), acquisition, playbackSpeed, maxSourceMinutes);
+        if (options.Flags.Contains("--dry-run"))
+            return Success("ingest", new { dryRun = true, input, url, outputPath = output, depth = depth.ToString().ToLowerInvariant(), transcript = transcript.ToString().ToLowerInvariant(), acquisition, playbackSpeed, maxSourceMinutes });
+        if (input is not null && !File.Exists(input)) throw new IngestException("SOURCE_UNAVAILABLE", $"输入视频不存在：{input}", 4);
+        var store = new IngestJobStore();
+        if (!ingest.Wait)
+        {
+            var detachedJob = await store.CreateAsync(ingest, CancellationToken.None);
+            StartDetachedIngest(ingest);
+            return Success("ingest", detachedJob);
+        }
+        var job = await new IngestExecutionService(store).RunAsync(ingest, CancellationToken.None);
+        return Success("ingest", job);
+    }
+
+    private static void StartDetachedIngest(IngestOptions ingest)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = Environment.ProcessPath ?? "dotnet",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        if (string.Equals(Path.GetFileNameWithoutExtension(start.FileName), "dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(System.Reflection.Assembly.GetEntryAssembly()!.Location);
+        start.ArgumentList.Add("ingest");
+        start.ArgumentList.Add(ingest.Input is null ? "--url" : "--input");
+        start.ArgumentList.Add(ingest.Input ?? ingest.Url!);
+        start.ArgumentList.Add("--depth"); start.ArgumentList.Add(ingest.Depth.ToString().ToLowerInvariant());
+        start.ArgumentList.Add("--transcript"); start.ArgumentList.Add(ingest.Transcript.ToString().ToLowerInvariant());
+        start.ArgumentList.Add("--acquire"); start.ArgumentList.Add(ingest.Acquisition);
+        start.ArgumentList.Add("--playback-speed"); start.ArgumentList.Add(ingest.PlaybackSpeed.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add("--max-source-minutes"); start.ArgumentList.Add(ingest.MaxSourceMinutes.ToString(CultureInfo.InvariantCulture));
+        start.ArgumentList.Add("--output"); start.ArgumentList.Add(ingest.OutputPath);
+        start.ArgumentList.Add("--wait"); start.ArgumentList.Add("--json");
+        var process = System.Diagnostics.Process.Start(start) ?? throw new IngestException("EXTRACTION_FAILED", "无法启动后台萃取进程。", 5);
+        _ = process.StandardOutput.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
+    }
+
+    private static async Task<int> Jobs(Options options)
+    {
+        if (options.Positionals.Count != 3 || options.Positionals[1] is not ("status" or "result" or "cancel"))
+            throw new CommandException("USAGE_ERROR", "用法：jobs status|result|cancel <job-id> --json", 2);
+        var action = options.Positionals[1];
+        var store = new IngestJobStore();
+        var job = await store.GetAsync(options.Positionals[2]) ?? throw new IngestException("JOB_NOT_FOUND", "任务不存在。", 4);
+        if (action == "cancel")
+        {
+            if (job.Status is IngestJobStatus.Completed or IngestJobStatus.Failed or IngestJobStatus.Cancelled)
+                throw new IngestException("INVALID_INPUT", "任务已经结束，不能取消。", 2);
+            job.Status = IngestJobStatus.Cancelled;
+            job.ErrorCode = "CANCELLED";
+            job.ErrorMessage = "用户取消任务。";
+            await store.UpdateAsync(job, CancellationToken.None);
+        }
+        return Success($"jobs {action}", job);
+    }
+
     private static async Task<int> Record(Options options)
     {
         RequirePositionals(options, 1);
@@ -114,13 +236,41 @@ public static class AgentCLI
         var display = OptionalInt(options, "--display", 0, 0, Screen.AllScreens.Length - 1);
         var fps = OptionalInt(options, "--fps", 12, 1, 30);
         var maxWidth = OptionalInt(options, "--max-width", 960, 160, 1920);
-        if (!int.TryParse(Required(options, "--duration"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var duration) || duration is < 1 or > 120)
+        var audioMode = options.Values.GetValueOrDefault("--audio", "none") switch
+        {
+            "none" => RecordingAudioMode.None,
+            "system" => RecordingAudioMode.System,
+            "microphone" => RecordingAudioMode.Microphone,
+            "mix" => RecordingAudioMode.Mix,
+            _ => throw new CommandException("INVALID_INPUT", "--audio 只支持 none、system、microphone、mix", 2)
+        };
+        var durationMinutesText = options.Values.GetValueOrDefault("--duration-minutes");
+        if (durationMinutesText is not null && options.Values.ContainsKey("--duration"))
+            throw new CommandException("INVALID_INPUT", "--duration 与 --duration-minutes 只能二选一", 2);
+        var configuredMaximum = int.TryParse(Environment.GetEnvironmentVariable("SNAPFLOW_MAX_RECORD_MINUTES"), out var maximumMinutes)
+            ? Math.Clamp(maximumMinutes, 1, 1440) : 120;
+        var longRecording = durationMinutesText is not null;
+        int duration;
+        if (longRecording)
+        {
+            if (!int.TryParse(durationMinutesText, NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes) || minutes < 1 || minutes > configuredMaximum)
+                throw new CommandException("INVALID_INPUT", $"--duration-minutes 必须为 1–{configuredMaximum} 分钟", 2);
+            if (format != RecordingFormat.Mp4) throw new CommandException("INVALID_INPUT", "分钟级长录制只支持 MP4。", 2);
+            duration = minutes * 60;
+        }
+        else if (!int.TryParse(Required(options, "--duration"), NumberStyles.Integer, CultureInfo.InvariantCulture, out duration) || duration is < 1 or > 120)
             throw new CommandException("INVALID_INPUT", "--duration 必须为 1–120 秒", 2);
-        var recordingOptions = new RecordingOptions(format, region, display, fps, maxWidth, !options.Flags.Contains("--hide-cursor"), duration);
+        var recordingOptions = new RecordingOptions(format, region, display, fps, maxWidth, !options.Flags.Contains("--hide-cursor"), duration, audioMode);
         RecordingOptionsValidator.Validate(recordingOptions);
         var mediaOutput = new MediaOutput(output, RecordingOptionsValidator.Extension(format), options.Flags.Contains("--overwrite"));
         if (options.Flags.Contains("--dry-run"))
-            return Success("record", new { dryRun = true, format = formatText, outputPath = output, duration, fps, maxWidth });
+            return Success("record", new { dryRun = true, format = formatText, outputPath = output, duration, durationMinutes = longRecording ? duration / 60 : (int?)null, fps, maxWidth, audio = audioMode.ToString().ToLowerInvariant() });
+        if (longRecording)
+        {
+            using var segmented = new SegmentedRecordingService();
+            await segmented.StartAsync(recordingOptions, output, options.Flags.Contains("--overwrite"));
+            return Success("record", await segmented.Completion);
+        }
         using var recorder = new ScreenRecorder();
         await recorder.StartAsync(recordingOptions, output, options.Flags.Contains("--overwrite"));
         var descriptor = await recorder.Completion;
@@ -267,8 +417,8 @@ public static class AgentCLI
     private static Options Parse(string[] args)
     {
         var result = new Options();
-        var valueOptions = new HashSet<string> { "--mode", "--output", "--window-id", "--display", "--rect", "--format", "--fps", "--max-width", "--duration" };
-        var flags = new HashSet<string> { "--json", "--overwrite", "--dry-run", "--non-interactive", "--automatic", "--hide-cursor", "--help", "--version" };
+        var valueOptions = new HashSet<string> { "--mode", "--output", "--window-id", "--display", "--rect", "--format", "--fps", "--max-width", "--duration", "--duration-minutes", "--audio", "--input", "--url", "--depth", "--transcript", "--acquire", "--playback-speed", "--max-source-minutes", "--root", "--port" };
+        var flags = new HashSet<string> { "--json", "--overwrite", "--dry-run", "--non-interactive", "--automatic", "--hide-cursor", "--help", "--version", "--wait" };
         for (var index = 0; index < args.Length; index++)
         {
             var token = args[index];
@@ -283,6 +433,17 @@ public static class AgentCLI
             else throw new CommandException("USAGE_ERROR", $"未知选项：{token}", 2);
         }
         return result;
+    }
+
+    private static object MediaToolsStatus()
+    {
+        try
+        {
+            var tools = new FfmpegMediaService().Discover();
+            var version = ExternalProcess.RunAsync(tools.Ffmpeg, new[] { "-version" }, TimeSpan.FromSeconds(10), CancellationToken.None).GetAwaiter().GetResult();
+            return new { available = true, ffmpeg = tools.Ffmpeg, ffprobe = tools.Ffprobe, version = version.StandardOutput.Split('\n')[0].Trim() };
+        }
+        catch (IngestException) { return new { available = false, ffmpeg = "", ffprobe = "", version = "" }; }
     }
 
     private static int Success<T>(string command, T result)
@@ -323,7 +484,7 @@ public static class AgentCLI
     }
 
     private const string Help = """
-    SnapFlow Windows 0.2.0-preview.1 · 本机截图、滚动长图与录制
+    SnapFlow Windows 0.3.0-preview.1 · 截图、有声录制与视频知识萃取
       snapflow doctor --json
       snapflow windows list --json
       snapflow capture --mode fullscreen [--display 0] --output <png|jpg> --json
@@ -332,8 +493,14 @@ public static class AgentCLI
       snapflow history --json
       snapflow ocr <image> --json
       snapflow scroll --rect x,y,width,height [--automatic] [--non-interactive] --output long.png --json
-      snapflow record --display 0 --format mp4 --duration 10 --output demo.mp4 --json
+      snapflow record --display 0 --format mp4 [--audio none|system|microphone|mix] --duration 10 --output demo.mp4 --json
       snapflow record --rect x,y,width,height --format gif --fps 12 --max-width 960 --duration 5 --output demo.gif --json
+      snapflow ingest --input video.mp4 --depth standard|deep --transcript none|full --output knowledge [--wait] --json
+      snapflow ingest --url https://... --acquire playback --playback-speed 2 --max-source-minutes 60 --depth standard --transcript none --output knowledge [--wait] --json
+      snapflow record --rect x,y,width,height --format mp4 --audio system --duration-minutes 30 --output long.mp4 --json
+      snapflow jobs status|result|cancel <job-id> --json
+      snapflow kb search <query> --root <知识包根目录> --json
+      snapflow serve --port 8787 --json（需要 SNAPFLOW_API_TOKEN）
     默认不覆盖输出、不上传；--overwrite 明确允许覆盖，--dry-run 只验证参数。
     """;
 }

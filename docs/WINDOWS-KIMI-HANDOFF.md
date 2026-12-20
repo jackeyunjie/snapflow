@@ -119,7 +119,7 @@ GUI 必测：
 ## 6. 当前实现边界
 
 - 已有：全屏/窗口/区域截图、多行文字、箭头、撤销、PNG/JPEG、图片/文件复制、GUI 与本机 OCR、滚动截图、MP4/GIF、统一媒体历史和 JSON CLI。
-- 当前版本：`0.2.0-preview.1`。滚动和录制最长 120 秒；录屏不含音频。
+- 当前版本：`0.3.0-preview.1`。旧 `record --duration` 保持 1–120 秒；新增分钟级分段 MP4，已实测 30 分钟。MP4 支持系统声音、麦克风、系统声音+麦克风或静音，GUI 默认系统声音，CLI 默认 `--audio none`；GIF 无声。
 - 没有：`.snapflow` 项目编辑、云同步、安装器、自动更新、代码签名。
 - `table-export` 目前只有 macOS 实现，Windows 不得通过 `doctor.capabilities` 或文档宣称支持。
 - CLI 与 GUI 是不同进程入口：GUI 为 `SnapFlow.Windows.exe`，控制台为 `SnapFlow.Windows.Cli.exe`。PowerShell 调用 CLI 必须同步等待并保留 stdout/stderr 与退出码。
@@ -194,7 +194,7 @@ GUI 必测：
 你在真实 Windows 上工作。工作区是 D:\work\snapflow。
 先阅读 docs/WINDOWS-KIMI-HANDOFF.md 和 windows/SnapFlow.Windows/README.md。
 
-当前 `0.2.0-preview.1` 已包含截图、中文标注、复制、GUI OCR、滚动长图、MP4/GIF 和媒体历史，并完成单显示器验收；不要把这些能力写回“未包含”。多显示器、极限场景和完成页独立按钮流程仍未完整验证。
+当前 `0.2.0-preview.2` 已包含截图、中文标注、复制、GUI OCR、滚动长图、MP4/GIF 和媒体历史，并完成单显示器验收；不要把这些能力写回“未包含”。多显示器、极限场景和完成页独立按钮流程仍未完整验证。
 1. 先重跑现有构建、截图、OCR、滚动和 MP4/GIF 回归，保留真实命令、退出码和输出。
 2. 优先补第二台物理显示器、不同 DPI、负坐标、完成页按钮和 60 屏/120 秒/像素极限验收。
 3. 修问题时使用本机 Windows SDK 头文件核对 Win32/COM IID、GUID 和 vtbl，不凭记忆修改系统互操作。
@@ -202,3 +202,16 @@ GUI 必测：
 5. 更新 README/help/能力声明和真实验收记录。没有实际执行的测试不得写为通过。
 6. 不自动 commit、push、发布 Release 或关闭系统安全功能。完成后报告修改文件、真实验收证据、剩余问题和下一步。
 ```
+
+## 9. 0.3.0-preview.1 视频知识萃取交接
+
+新增独立模块：IngestJobStore、FFmpeg 媒体处理、Windows/OpenAI-compatible ASR、standard/deep 知识包、图片去重分类、浏览器 CDP/WGC 窗口采集、分钟分段录制、本地 API 和文本检索。CLI 入口仍为 `SnapFlow.Windows.Cli.exe`，GUI 不接触模型密钥。
+
+实施与验收规格：
+- `docs/superpowers/specs/2026-12-20-windows-video-knowledge-extraction-design.md`
+- `docs/superpowers/plans/2026-12-20-windows-video-knowledge-extraction.md`
+- `.superpowers/sdd/2026-12-20-windows-video-knowledge-extraction/progress.md`
+
+真实通过：本地中文媒体 standard/deep、可选逐字稿、图片联系表/Obsidian 索引、通用 HTML5 2× 播放、30 分钟 6 段录制、CLI/API 异步与取消、知识检索。默认本地整理器只提供抽取式证据笔记，需复核。
+
+未通过或未覆盖：真实内容平台、云端模型、2× 本地 ASR 质量、60/120 分钟、多显示器。30 分钟 FFmpeg 解码退出 0 但有非单调 DTS 警告。浏览器使用专用短路径 profile、禁用 GPU 和 WGC CreateForWindow；不要退回显示器区域遮挡采集。

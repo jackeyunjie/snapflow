@@ -20,6 +20,8 @@ public sealed class GifSink : IRecordingSink
 
     public int FrameCount { get; private set; }
     public int DroppedFrames { get; private set; }
+    public int AudioFrameCount => 0;
+    public int DroppedAudioFrames => 0;
     public int Width { get; }
     public int Height { get; }
 

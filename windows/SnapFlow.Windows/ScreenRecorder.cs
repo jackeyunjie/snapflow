@@ -11,13 +11,17 @@ public enum RecordingState
     Finished
 }
 
-public sealed class ScreenRecorder : IDisposable
+public sealed class ScreenRecorder : IRecordingSession
 {
     private readonly object sync = new();
     private readonly SemaphoreSlim terminalGate = new(1, 1);
     private readonly TaskCompletionSource<RecordingDescriptor> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly System.Diagnostics.Stopwatch clock = new();
     private WindowsGraphicsCaptureSource? source;
+    private WasapiAudioSource? audioSource;
+    private WasapiAudioSource? microphoneSource;
+    private AudioMixer? audioMixer;
+    private AudioFrameQueue? audioQueue;
     private IRecordingSink? sink;
     private MediaOutput? output;
     private RecordingOptions? options;
@@ -46,10 +50,33 @@ public sealed class ScreenRecorder : IDisposable
             var frameSize = recordingOptions.Region?.Size ?? Screen.AllScreens[recordingOptions.DisplayIndex].Bounds.Size;
             sink = recordingOptions.Format switch
             {
-                RecordingFormat.Mp4 => new Mp4Sink(output!.TemporaryPath, frameSize.Width, frameSize.Height, recordingOptions.Fps),
+                RecordingFormat.Mp4 => new Mp4Sink(output!.TemporaryPath, frameSize.Width, frameSize.Height, recordingOptions.Fps, recordingOptions.AudioMode),
                 RecordingFormat.Gif => new GifSink(output!.TemporaryPath, frameSize.Width, frameSize.Height, recordingOptions.Fps, recordingOptions.MaxWidth),
                 _ => throw new RecordingException("INVALID_INPUT", "不支持的录制格式。", 2)
             };
+            if (recordingOptions.AudioMode != RecordingAudioMode.None)
+            {
+                audioQueue = new AudioFrameQueue(frame => ((Mp4Sink)sink).AppendAudioAsync(frame));
+                if (recordingOptions.AudioMode == RecordingAudioMode.Mix)
+                {
+                    audioMixer = new AudioMixer(AudioReady);
+                    audioSource = new WasapiAudioSource(() => clock.Elapsed);
+                    audioSource.SamplesReady += SystemMixReady;
+                    audioSource.CaptureFailed += CaptureFailed;
+                    microphoneSource = new WasapiAudioSource(() => clock.Elapsed);
+                    microphoneSource.SamplesReady += MicrophoneMixReady;
+                    microphoneSource.CaptureFailed += CaptureFailed;
+                    await audioSource.StartAsync(RecordingAudioMode.System);
+                    await microphoneSource.StartAsync(RecordingAudioMode.Microphone);
+                }
+                else
+                {
+                    audioSource = new WasapiAudioSource(() => clock.Elapsed);
+                    audioSource.SamplesReady += AudioReady;
+                    audioSource.CaptureFailed += CaptureFailed;
+                    await audioSource.StartAsync(recordingOptions.AudioMode);
+                }
+            }
             source = new WindowsGraphicsCaptureSource();
             source.FrameReady += FrameReady;
             source.CaptureFailed += CaptureFailed;
@@ -84,6 +111,14 @@ public sealed class ScreenRecorder : IDisposable
         catch (Exception error) { CaptureFailed(error); }
         finally { frame.Dispose(); }
     }
+
+    private void AudioReady(PcmAudioFrame frame)
+    {
+        if (State == RecordingState.Recording) audioQueue?.Enqueue(frame);
+    }
+
+    private void SystemMixReady(PcmAudioFrame frame) => audioMixer?.AddSystem(frame);
+    private void MicrophoneMixReady(PcmAudioFrame frame) => audioMixer?.AddMicrophone(frame);
 
     private void CaptureFailed(Exception error)
     {
@@ -123,10 +158,30 @@ public sealed class ScreenRecorder : IDisposable
                 source.CaptureFailed -= CaptureFailed;
                 await source.StopAsync();
             }
+            if (audioSource is not null)
+            {
+                audioSource.SamplesReady -= AudioReady;
+                audioSource.SamplesReady -= SystemMixReady;
+                audioSource.CaptureFailed -= CaptureFailed;
+                await audioSource.StopAsync();
+                audioSource = null;
+            }
+            if (microphoneSource is not null)
+            {
+                microphoneSource.SamplesReady -= MicrophoneMixReady;
+                microphoneSource.CaptureFailed -= CaptureFailed;
+                await microphoneSource.StopAsync();
+                microphoneSource = null;
+            }
+            if (audioQueue is not null)
+            {
+                try { await audioQueue.CompleteAsync(); }
+                catch (Exception error) { captureError ??= error; }
+            }
             if (sink is not null) await sink.CompleteAsync();
             if (captureError is not null && sink is not null && sink.FrameCount > 0 && output is not null && options is not null)
             {
-                var partial = output.Publish(options.Format, sink.Width, sink.Height, Elapsed.TotalSeconds, sink.FrameCount, sink.DroppedFrames);
+                var partial = output.Publish(options.Format, sink.Width, sink.Height, Elapsed.TotalSeconds, sink.FrameCount, sink.DroppedFrames, options.AudioMode, sink.AudioFrameCount, audioQueue?.DroppedFrames ?? 0);
                 State = RecordingState.Failed;
                 var partialError = new RecordingException("PARTIAL_OUTPUT", $"录制中断：{captureError.Message}。已保留可解码片段：{partial.Path}");
                 completion.TrySetException(partialError);
@@ -135,7 +190,7 @@ public sealed class ScreenRecorder : IDisposable
             if (captureError is not null) throw captureError;
             if (sink is null || sink.FrameCount == 0) throw new RecordingException("NO_FRAMES", "没有收到可录制的画面，未生成视频。", 4);
             if (output is null || options is null) throw new RecordingException("ENCODING_FAILED", "录制输出未初始化。");
-            var descriptor = output.Publish(options.Format, sink.Width, sink.Height, Elapsed.TotalSeconds, sink.FrameCount, sink.DroppedFrames);
+            var descriptor = output.Publish(options.Format, sink.Width, sink.Height, Elapsed.TotalSeconds, sink.FrameCount, sink.DroppedFrames, options.AudioMode, sink.AudioFrameCount, audioQueue?.DroppedFrames ?? 0);
             State = RecordingState.Finished;
             completion.TrySetResult(descriptor);
         }
@@ -164,6 +219,22 @@ public sealed class ScreenRecorder : IDisposable
 
     private async Task AbortResources()
     {
+        if (audioSource is not null)
+        {
+            audioSource.SamplesReady -= AudioReady;
+            audioSource.SamplesReady -= SystemMixReady;
+            audioSource.CaptureFailed -= CaptureFailed;
+            await audioSource.StopAsync();
+            audioSource = null;
+        }
+        if (microphoneSource is not null)
+        {
+            microphoneSource.SamplesReady -= MicrophoneMixReady;
+            microphoneSource.CaptureFailed -= CaptureFailed;
+            await microphoneSource.StopAsync();
+            microphoneSource = null;
+        }
+        if (audioQueue is not null) await audioQueue.AbortAsync();
         if (source is not null)
         {
             source.FrameReady -= FrameReady;

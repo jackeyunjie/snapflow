@@ -24,7 +24,9 @@ public sealed class MediaOutput
         CleanupStaleTemporaryFiles();
     }
 
-    public RecordingDescriptor Publish(RecordingFormat format, int width, int height, double duration, int frameCount, int droppedFrames)
+    public RecordingDescriptor Publish(
+        RecordingFormat format, int width, int height, double duration, int frameCount, int droppedFrames,
+        RecordingAudioMode audioMode = RecordingAudioMode.None, int audioFrameCount = 0, int droppedAudioFrames = 0)
     {
         if (completed) throw new RecordingException("ALREADY_COMPLETED", "录制已经结束，不能重复发布。");
         if (!File.Exists(TemporaryPath) || new FileInfo(TemporaryPath).Length == 0)
@@ -32,10 +34,12 @@ public sealed class MediaOutput
         if (!Overwrite && File.Exists(OutputPath)) throw new OutputExistsException($"输出文件已存在：{OutputPath}");
         File.Move(TemporaryPath, OutputPath, Overwrite);
         completed = true;
+        using var hashStream = File.OpenRead(OutputPath);
         return new RecordingDescriptor(
             OutputPath, RecordingOptionsValidator.Extension(format).TrimStart('.'), new FileInfo(OutputPath).Length,
             width, height, duration, frameCount, droppedFrames,
-            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(OutputPath))).ToLowerInvariant());
+            Convert.ToHexString(SHA256.HashData(hashStream)).ToLowerInvariant(),
+            audioMode.ToString().ToLowerInvariant(), audioMode != RecordingAudioMode.None, audioFrameCount, droppedAudioFrames);
     }
 
     public void Abort()

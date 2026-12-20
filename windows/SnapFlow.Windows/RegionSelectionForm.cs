@@ -8,9 +8,17 @@ public sealed class RegionSelectionForm : Form
     private bool dragging;
     private bool resizing;
     private readonly Button confirm = new() { AutoSize = true, Margin = new Padding(5) };
+    private readonly Label hint = new() { AutoSize = true, ForeColor = Color.Black, Margin = new Padding(12, 13, 5, 5) };
+    private readonly ComboBox audioSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, Margin = new Padding(5) };
+    private readonly NumericUpDown durationSelector = new() { Minimum = 1, Maximum = 120, Value = 2, Width = 70, Margin = new Padding(5) };
+    private readonly Label durationLabel = new() { Text = "分钟", AutoSize = true, Margin = new Padding(0, 13, 5, 5) };
 
     public Rectangle SelectedRegion => selected;
     public CaptureMode SelectedMode { get; private set; }
+    public int SelectedDurationSeconds => SelectedMode == CaptureMode.Mp4 ? (int)durationSelector.Value * 60 : 120;
+    public RecordingAudioMode SelectedAudioMode => SelectedMode == CaptureMode.Mp4 && audioSelector.SelectedItem is AudioChoice choice
+        ? choice.Mode
+        : RecordingAudioMode.None;
 
     public RegionSelectionForm(CaptureMode initialMode = CaptureMode.Screenshot)
     {
@@ -23,7 +31,7 @@ public sealed class RegionSelectionForm : Form
         TopMost = true;
         KeyPreview = true;
         BackColor = Color.Black;
-        Opacity = 0.42;
+        Opacity = 0.72;
         Cursor = Cursors.Cross;
         DoubleBuffered = true;
         var toolbar = new FlowLayoutPanel
@@ -31,29 +39,38 @@ public sealed class RegionSelectionForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             Padding = new Padding(10),
-            BackColor = Color.FromArgb(235, 24, 27, 34),
+            BackColor = Color.White,
+            ForeColor = Color.Black,
             WrapContents = true
         };
         toolbar.Controls.Add(ModeButton("截图", CaptureMode.Screenshot));
         toolbar.Controls.Add(ModeButton("滚动截图", CaptureMode.Scroll));
         toolbar.Controls.Add(ModeButton("MP4", CaptureMode.Mp4));
         toolbar.Controls.Add(ModeButton("GIF", CaptureMode.Gif));
+        audioSelector.Items.AddRange(new object[]
+        {
+            new AudioChoice("系统声音", RecordingAudioMode.System),
+            new AudioChoice("麦克风", RecordingAudioMode.Microphone),
+            new AudioChoice("系统声音 + 麦克风", RecordingAudioMode.Mix),
+            new AudioChoice("静音", RecordingAudioMode.None)
+        });
+        audioSelector.SelectedIndex = 0;
+        toolbar.Controls.Add(audioSelector);
+        if (int.TryParse(Environment.GetEnvironmentVariable("SNAPFLOW_MAX_RECORD_MINUTES"), out var maximumMinutes))
+            durationSelector.Maximum = Math.Clamp(maximumMinutes, 1, 1440);
+        toolbar.Controls.Add(durationSelector);
+        toolbar.Controls.Add(durationLabel);
         var currentScreen = new Button { Text = "当前屏幕", AutoSize = true, Margin = new Padding(5), Padding = new Padding(5) };
         currentScreen.Click += (_, _) =>
         {
             selected = Screen.FromPoint(Cursor.Position).Bounds;
             Invalidate();
+            if (SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif) Confirm();
         };
         toolbar.Controls.Add(currentScreen);
         confirm.Click += (_, _) => Confirm();
         toolbar.Controls.Add(confirm);
-        toolbar.Controls.Add(new Label
-        {
-            Text = "拖拽框选 · 拖动边角调整 · Enter 开始 · Esc 取消",
-            AutoSize = true,
-            ForeColor = Color.White,
-            Margin = new Padding(12, 13, 5, 5)
-        });
+        toolbar.Controls.Add(hint);
         Controls.Add(toolbar);
         UpdateMode();
     }
@@ -75,6 +92,17 @@ public sealed class RegionSelectionForm : Form
             CaptureMode.Gif => "开始 GIF",
             _ => "开始"
         };
+        audioSelector.Visible = SelectedMode == CaptureMode.Mp4;
+        durationSelector.Visible = SelectedMode == CaptureMode.Mp4;
+        durationLabel.Visible = SelectedMode == CaptureMode.Mp4;
+        hint.Text = SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif
+            ? "拖拽框选，松开鼠标即开始 · Esc 取消"
+            : "拖拽框选 · 拖动边角调整 · Enter 开始 · Esc 取消";
+    }
+
+    private sealed record AudioChoice(string Label, RecordingAudioMode Mode)
+    {
+        public override string ToString() => Label;
     }
 
     protected override void OnMouseDown(MouseEventArgs e)
@@ -126,8 +154,10 @@ public sealed class RegionSelectionForm : Form
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
+        var completedSelection = dragging;
         dragging = false;
         resizing = false;
+        if (completedSelection && SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif) Confirm();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

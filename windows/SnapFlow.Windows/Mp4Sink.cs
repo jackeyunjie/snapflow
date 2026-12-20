@@ -11,20 +11,25 @@ public sealed class Mp4Sink : IRecordingSink
     private readonly object sync = new();
     private IntPtr sink;
     private int stream;
+    private int audioStream;
+    private readonly RecordingAudioMode audioMode;
     private bool started;
     private bool ended;
 
     public int FrameCount { get; private set; }
     public int DroppedFrames => 0;
+    public int AudioFrameCount { get; private set; }
+    public int DroppedAudioFrames => 0;
     public int Width { get; }
     public int Height { get; }
 
-    public Mp4Sink(string outputPath, int width, int height, int framesPerSecond)
+    public Mp4Sink(string outputPath, int width, int height, int framesPerSecond, RecordingAudioMode recordingAudioMode)
     {
         path = outputPath;
         Width = Math.Max(2, width - width % 2);
         Height = Math.Max(2, height - height % 2);
         fps = framesPerSecond;
+        audioMode = recordingAudioMode;
         MediaFoundationNative.InitializeCom();
         MediaFoundationNative.Check(MediaFoundationNative.MFStartup(0x20070), "MFStartup");
         try { Initialize(); }
@@ -51,8 +56,56 @@ public sealed class Mp4Sink : IRecordingSink
         var input = CreateVideoType(MediaFoundationNative.VideoFormatNv12);
         try { MediaFoundationNative.SetInputMediaType(sink, stream, input); }
         finally { MediaFoundationNative.Release(input); }
+        if (audioMode != RecordingAudioMode.None) InitializeAudio();
         MediaFoundationNative.BeginWriting(sink);
         started = true;
+    }
+
+    private void InitializeAudio()
+    {
+        try
+        {
+            var output = CreateAudioType(MediaFoundationNative.AudioFormatAac);
+            try { audioStream = MediaFoundationNative.AddStream(sink, output); }
+            finally { MediaFoundationNative.Release(output); }
+            var input = CreateAudioType(MediaFoundationNative.AudioFormatPcm);
+            try { MediaFoundationNative.SetInputMediaType(sink, audioStream, input); }
+            finally { MediaFoundationNative.Release(input); }
+        }
+        catch (RecordingException error) { throw AudioEncodingError(error); }
+    }
+
+    private static RecordingException AudioEncodingError(RecordingException error) =>
+        error.Code == "ENCODING_FAILED"
+            ? new RecordingException("AUDIO_ENCODING_FAILED", $"AAC 音频编码失败：{error.Message}")
+            : error;
+
+    private IntPtr CreateAudioType(Guid subtype)
+    {
+        MediaFoundationNative.Check(MediaFoundationNative.MFCreateMediaType(out var type), "MFCreateMediaType");
+        try
+        {
+            MediaFoundationNative.SetGuid(type, MediaFoundationNative.MtMajorType, MediaFoundationNative.MediaTypeAudio);
+            MediaFoundationNative.SetGuid(type, MediaFoundationNative.MtSubtype, subtype);
+            MediaFoundationNative.SetUInt32(type, MediaFoundationNative.AudioNumChannels, 2);
+            MediaFoundationNative.SetUInt32(type, MediaFoundationNative.AudioSamplesPerSecond, 48_000);
+            if (subtype == MediaFoundationNative.AudioFormatAac)
+                MediaFoundationNative.SetUInt32(type, MediaFoundationNative.MtAverageBitrate, 192_000);
+            else
+            {
+                MediaFoundationNative.SetUInt32(type, MediaFoundationNative.AudioBitsPerSample, 16);
+                MediaFoundationNative.SetUInt32(type, MediaFoundationNative.AudioBlockAlignment, 4);
+                MediaFoundationNative.SetUInt32(type, MediaFoundationNative.AudioAverageBytesPerSecond, 192_000);
+                MediaFoundationNative.SetUInt32(type, MediaFoundationNative.MtAllSamplesIndependent, 1);
+                MediaFoundationNative.SetUInt32(type, MediaFoundationNative.MtFixedSizeSamples, 1);
+            }
+            return type;
+        }
+        catch
+        {
+            MediaFoundationNative.Release(type);
+            throw;
+        }
     }
 
     private IntPtr CreateVideoType(Guid subtype)
@@ -88,6 +141,38 @@ public sealed class Mp4Sink : IRecordingSink
             MediaFoundationNative.Release(type);
             throw;
         }
+    }
+
+    public Task AppendAudioAsync(PcmAudioFrame frame)
+    {
+        lock (sync)
+        {
+            try
+            {
+                if (!started || ended || audioMode == RecordingAudioMode.None) return Task.CompletedTask;
+                MediaFoundationNative.Check(MediaFoundationNative.MFCreateSample(out var sample), "MFCreateSample");
+                MediaFoundationNative.Check(MediaFoundationNative.MFCreateMemoryBuffer((uint)frame.Samples.Length, out var buffer), "MFCreateMemoryBuffer");
+                try
+                {
+                    var data = MediaFoundationNative.LockBuffer(buffer, frame.Samples.Length);
+                    try { Marshal.Copy(frame.Samples, 0, data, frame.Samples.Length); }
+                    finally { MediaFoundationNative.UnlockBuffer(buffer); }
+                    MediaFoundationNative.SetBufferLength(buffer, frame.Samples.Length);
+                    MediaFoundationNative.AddBuffer(sample, buffer);
+                    MediaFoundationNative.SetSampleTime(sample, frame.Timestamp.Ticks);
+                    MediaFoundationNative.SetSampleDuration(sample, frame.Duration.Ticks);
+                    MediaFoundationNative.WriteSample(sink, audioStream, sample);
+                    AudioFrameCount++;
+                }
+                finally
+                {
+                    MediaFoundationNative.Release(buffer);
+                    MediaFoundationNative.Release(sample);
+                }
+            }
+            catch (RecordingException error) { throw AudioEncodingError(error); }
+        }
+        return Task.CompletedTask;
     }
 
     public Task AppendAsync(CapturedFrame frame)

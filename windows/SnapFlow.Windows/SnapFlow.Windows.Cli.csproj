@@ -9,15 +9,45 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>SnapFlow.Windows.Cli</AssemblyName>
     <RootNamespace>SnapFlow.Windows</RootNamespace>
-    <Version>0.2.0-preview.1</Version>
+    <Version>0.3.0-preview.1</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="CliProgram.cs" />
     <Compile Include="AgentCLI.cs" Link="AgentCLI.cs" />
+    <Compile Include="VideoKnowledgeTypes.cs" Link="VideoKnowledgeTypes.cs" />
+    <Compile Include="IngestJobStore.cs" Link="IngestJobStore.cs" />
+    <Compile Include="ExternalProcess.cs" Link="ExternalProcess.cs" />
+    <Compile Include="MediaManifest.cs" Link="MediaManifest.cs" />
+    <Compile Include="FfmpegMediaService.cs" Link="FfmpegMediaService.cs" />
+    <Compile Include="ITranscriptionProvider.cs" Link="ITranscriptionProvider.cs" />
+    <Compile Include="OpenAiTranscriptionProvider.cs" Link="OpenAiTranscriptionProvider.cs" />
+    <Compile Include="WindowsSpeechTranscriptionProvider.cs" Link="WindowsSpeechTranscriptionProvider.cs" />
+    <Compile Include="IngestExecutionService.cs" Link="IngestExecutionService.cs" />
+    <Compile Include="FrameExtractionService.cs" Link="FrameExtractionService.cs" />
+    <Compile Include="IVideoKnowledgeExtractor.cs" Link="IVideoKnowledgeExtractor.cs" />
+    <Compile Include="OpenAiKnowledgeExtractor.cs" Link="OpenAiKnowledgeExtractor.cs" />
+    <Compile Include="KnowledgePackageWriter.cs" Link="KnowledgePackageWriter.cs" />
+    <Compile Include="DeepImageAnalyzer.cs" Link="DeepImageAnalyzer.cs" />
+    <Compile Include="ObsidianKnowledgeWriter.cs" Link="ObsidianKnowledgeWriter.cs" />
+    <Compile Include="IRecordingSession.cs" Link="IRecordingSession.cs" />
+    <Compile Include="RecordingTimeline.cs" Link="RecordingTimeline.cs" />
+    <Compile Include="SegmentedRecordingService.cs" Link="SegmentedRecordingService.cs" />
+    <Compile Include="BrowserCdpClient.cs" Link="BrowserCdpClient.cs" />
+    <Compile Include="Html5PlaybackController.cs" Link="Html5PlaybackController.cs" />
+    <Compile Include="BrowserPlaybackSource.cs" Link="BrowserPlaybackSource.cs" />
+    <Compile Include="PlaybackTimeline.cs" Link="PlaybackTimeline.cs" />
+    <Compile Include="KnowledgeSearchService.cs" Link="KnowledgeSearchService.cs" />
+    <Compile Include="LocalApiServer.cs" Link="LocalApiServer.cs" />
     <Compile Include="CaptureMode.cs" Link="CaptureMode.cs" />
     <Compile Include="CaptureService.cs" Link="CaptureService.cs" />
     <Compile Include="OcrService.cs" Link="OcrService.cs" />
+    <Compile Include="AudioFrameQueue.cs" Link="AudioFrameQueue.cs" />
+    <Compile Include="AudioMixer.cs" Link="AudioMixer.cs" />
+    <Compile Include="AudioPcmConverter.cs" Link="AudioPcmConverter.cs" />
+    <Compile Include="AudioTypes.cs" Link="AudioTypes.cs" />
+    <Compile Include="WasapiAudioSource.cs" Link="WasapiAudioSource.cs" />
+    <Compile Include="WasapiNative.cs" Link="WasapiNative.cs" />
     <Compile Include="D3D11Native.cs" Link="D3D11Native.cs" />
     <Compile Include="GifLzwEncoder.cs" Link="GifLzwEncoder.cs" />
     <Compile Include="GifSink.cs" Link="GifSink.cs" />
