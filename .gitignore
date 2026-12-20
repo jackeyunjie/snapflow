@@ -3,3 +3,6 @@ dist/
 Artifacts/
 .superpowers/
 .DS_Store
+windows/**/bin/
+windows/**/obj/
+windows/**/artifacts/

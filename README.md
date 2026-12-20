@@ -1,6 +1,6 @@
 # 瞬图 SnapFlow
 
-一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。
+一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。另提供 Windows 原生里程碑源码预览（见「Windows 预览（源码）」）。
 
 当前为 **v0.2.0-beta.1 群内测版**，不是完整功能平替。代码仓库已公开，提供 beta DMG；正式签名和公证仍待补齐。
 
@@ -12,6 +12,23 @@
 4. 按 `⌃⌥1` 开始区域截图，按自己的意愿授权屏幕录制权限。
 
 仅支持 **Apple Silicon Mac + macOS 14+**。这是 ad-hoc 本地签名的群内测包，尚未完成 Apple 公证；如果系统阻止打开，请不要执行安全绕过命令，把完整提示和系统版本反馈到 Issues。
+
+## Windows 预览（源码，0.1.0）
+
+`windows/SnapFlow.Windows/` 提供 .NET 8 WinForms 的 Windows 原生里程碑**源码**：全屏、窗口和区域截图、多行文字与箭头标注、撤销、PNG/JPEG 导出、本地历史、本机 OCR（`Windows.Media.Ocr`）和 JSON CLI（`doctor` / `windows list` / `capture` / `history` / `ocr`）。
+
+已在真实 Windows 10.0.22631.6199、.NET SDK 8.0.205 下完成 GUI/CLI 编译（0 警告 0 错误）、win-x64 自包含发布和基础验收；当前仅覆盖单显示器 150% DPI，多显示器和负坐标布局仍待验证。
+
+- 预览包下载：[Windows 0.1.0 预览（v0.1.0-windows-preview）](https://github.com/jackeyunjie/snapflow/releases/tag/v0.1.0-windows-preview)。下载 zip 后解压整个目录，双击 `SnapFlow.Windows.exe` 启动；Agent 调用使用同目录的 `SnapFlow.Windows.Cli.exe`。
+- 明确不在当前范围：录屏、GIF、滚动截图、`.snapflow` 项目编辑、云同步、安装器、自动更新与代码签名。不要把该版本称为与 macOS 全功能平齐。
+
+构建（需 .NET 8 SDK，在 `windows/SnapFlow.Windows/` 目录执行）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
+
+输出目录为 `artifacts\win-x64\`，需要复制整个目录（不要只拷 exe）。自包含发布，目标机不必另装 .NET Runtime；不创建安装包、不做代码签名，系统可能对未签名程序显示安全提示。详细范围、验收记录和 CLI 用法见 [`windows/SnapFlow.Windows/README.md`](windows/SnapFlow.Windows/README.md)。
 
 ## 已实现
 
@@ -30,7 +47,9 @@
 
 ## 明确未包含
 
-录屏、GIF、视频编辑、滚动长截图、云分享、团队协作、账号系统、自动更新、Windows 版。界面上也明确标注这些不是当前版本能力。
+公开 `0.2.0-beta.1` DMG 不包含录屏、GIF、视频编辑、滚动长截图、云分享、团队协作、账号系统、自动更新。界面上也明确标注这些不是当前版本能力。
+
+Windows 版为独立的源码预览（见「Windows 预览（源码）」），不包含录屏、GIF、滚动截图、`.snapflow` 项目编辑、云同步、安装器、自动更新与代码签名。
 
 ## 构建
 
@@ -145,5 +164,6 @@ SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --editor-sample
 - `ProjectDocument`：可编辑项目格式。
 - `OCRService`：本机 Vision 识别与安全剪贴板写入。
 - `AppDelegate` / `HotKeyService`：菜单栏、文件关联、快捷键和权限恢复。
+- `windows/SnapFlow.Windows/`：独立 .NET 8 WinForms 源码里程碑（全屏/窗口/区域截图、文字/箭头、历史、本机 OCR、JSON CLI）。
 
 设计见 `docs/superpowers/specs/2026-12-02-snapflow-v01-design.md`；实施计划见 `docs/superpowers/plans/2026-12-02-snapflow-v01.md`。
