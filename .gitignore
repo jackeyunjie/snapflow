@@ -6,3 +6,4 @@ Artifacts/
 windows/**/bin/
 windows/**/obj/
 windows/**/artifacts/
+.tools/

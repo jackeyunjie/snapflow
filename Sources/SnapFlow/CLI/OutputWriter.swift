@@ -17,8 +17,8 @@ enum OutputWriter {
     }
 
     static func preflight(_ url: URL, overwrite: Bool, inputs: [URL] = []) throws {
-        guard ["png", "jpg", "jpeg"].contains(url.pathExtension.lowercased()) else {
-            throw CLIError.invalidInput("输出扩展名只支持 png、jpg、jpeg：\(url.path)")
+        guard ["png", "jpg", "jpeg", "mp4", "gif"].contains(url.pathExtension.lowercased()) else {
+            throw CLIError.invalidInput("输出扩展名只支持 png、jpg、jpeg、mp4、gif：\(url.path)")
         }
         for input in inputs {
             if url.standardizedFileURL.resolvingSymlinksInPath() == input.standardizedFileURL.resolvingSymlinksInPath() || sameFile(url, input) {
@@ -93,6 +93,30 @@ enum OutputWriter {
             bytes: data.count,
             pixelWidth: cgImage.width,
             pixelHeight: cgImage.height,
+            sha256: sha256(data)
+        )
+    }
+
+    static func writeMedia(from temporary: URL, to url: URL, overwrite: Bool, pixelWidth: Int, pixelHeight: Int) throws -> OutputDescriptor {
+        try preflight(url, overwrite: overwrite)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try Data(contentsOf: temporary, options: .mappedIfSafe)
+        do {
+            if overwrite {
+                try data.write(to: url, options: .atomic)
+                try? FileManager.default.removeItem(at: temporary)
+            } else {
+                try FileManager.default.linkItem(at: temporary, to: url)
+                try FileManager.default.removeItem(at: temporary)
+            }
+        } catch {
+            if !overwrite && FileManager.default.fileExists(atPath: url.path) {
+                throw CLIError.outputExists("输出文件已存在：\(url.path)")
+            }
+            throw error
+        }
+        return OutputDescriptor(
+            path: url.path, bytes: data.count, pixelWidth: pixelWidth, pixelHeight: pixelHeight,
             sha256: sha256(data)
         )
     }

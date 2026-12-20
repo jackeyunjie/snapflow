@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var welcome: WelcomeWindowController?
     private var editors: [EditorWindowController] = []
     private var pins: [PinWindowController] = []
+    private var recording: RecordingWindowController?
+    private var scrolling: ScrollCaptureController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         configureCapture()
@@ -104,6 +106,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("全屏截图", action: #selector(captureFullscreen), key: "2"))
         menu.addItem(menuItem("窗口截图", action: #selector(captureWindow), key: "3"))
         menu.addItem(menuItem("打开剪贴板图片", action: #selector(openClipboard), key: "4"))
+        menu.addItem(menuItem("录制当前显示器…", action: #selector(recordScreen), key: ""))
+        menu.addItem(menuItem("滚动截图…", action: #selector(captureScrolling), key: ""))
         menu.addItem(.separator())
         menu.addItem(menuItem("截图历史", action: #selector(showHistoryAction), key: ""))
         menu.addItem(menuItem("打开图片 / 项目…", action: #selector(openFilePanel), key: ""))
@@ -158,6 +162,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         captureService.captureWindow()
     }
     @objc private func showHistoryAction() { showHistory() }
+    @objc private func recordScreen() {
+        quickAccess.close()
+        if let recording {
+            recording.present()
+            return
+        }
+        let controller = RecordingWindowController()
+        controller.onClose = { [weak self] in self?.recording = nil }
+        recording = controller
+        controller.present()
+    }
+    @objc func captureScrolling() {
+        startScrolling()
+    }
+
+    func captureScrollingForDiagnostic(region: CGRect, displayID: UInt32) {
+        startScrolling(region: region, displayID: displayID)
+    }
+
+    private func startScrolling(region: CGRect? = nil, displayID: UInt32? = nil) {
+        quickAccess.close()
+        guard scrolling == nil else { return }
+        let controller = ScrollCaptureController()
+        controller.onComplete = { [weak self] image in
+            guard let self else { return }
+            self.scrolling = nil
+            do {
+                let item = try CaptureStore.shared.save(image: image, source: .scrolling)
+                self.openEditor(item: item)
+            } catch {
+                self.showError(error)
+            }
+        }
+        controller.onCancel = { [weak self] in self?.scrolling = nil }
+        scrolling = controller
+        controller.begin(region: region, displayID: displayID)
+    }
     @objc private func openSampleAction() { openSample() }
     @objc private func showWelcomeAction() { showWelcome() }
 

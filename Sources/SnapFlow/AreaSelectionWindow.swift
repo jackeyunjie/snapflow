@@ -1,9 +1,14 @@
 import AppKit
 
+struct AreaSelectionResult {
+    let image: NSImage
+    let region: CGRect
+}
+
 final class AreaSelectionWindow: NSPanel {
     private let selectionView: AreaSelectionView
 
-    init(screen: NSScreen, image: NSImage, completion: @escaping (NSImage?) -> Void) {
+    init(screen: NSScreen, image: NSImage, completion: @escaping (AreaSelectionResult?) -> Void) {
         selectionView = AreaSelectionView(image: image)
         super.init(
             contentRect: screen.frame,
@@ -42,7 +47,7 @@ final class AreaSelectionWindow: NSPanel {
                 completion(nil)
                 return
             }
-            completion(NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height)))
+            completion(AreaSelectionResult(image: NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height)), region: rect))
         }
     }
 

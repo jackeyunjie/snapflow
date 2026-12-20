@@ -10,7 +10,7 @@ struct CLIArguments {
     var overwrite: Bool { flags.contains("--overwrite") }
 
     static func parse(_ arguments: [String]) throws -> CLIArguments {
-        let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image"]
+        let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image", "--duration", "--fps", "--width"]
         let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--help", "--version"]
         var positionals: [String] = []
         var options: [String: String] = [:]
@@ -74,8 +74,8 @@ struct HistoryResult: Encodable {
 }
 
 enum AgentCLI {
-    static let version = "0.2.0"
-    private static let commands: Set<String> = ["doctor", "windows", "capture", "ocr", "edit", "history", "help", "version"]
+    static let version = "0.3.0"
+    private static let commands: Set<String> = ["doctor", "windows", "capture", "record", "ocr", "edit", "history", "table-export", "help", "version"]
 
     static func handles(_ arguments: [String]) -> Bool {
         let arguments = Array(arguments.dropFirst())
@@ -89,8 +89,9 @@ enum AgentCLI {
     }
 
     private static let legacyDiagnostics: Set<String> = [
-        "--render-sample", "--list-windows", "--ocr-sample", "--project-smoke", "--safety-smoke",
-        "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke"
+        "--render-sample", "--list-windows", "--ocr-sample", "--ocr-small-smoke", "--project-smoke", "--safety-smoke",
+        "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke", "--text-smoke",
+        "--gif-smoke", "--recording-writer-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke"
     ]
 
     static func run(_ arguments: [String]) {
@@ -145,10 +146,14 @@ enum AgentCLI {
             try await AgentCaptureCommands.windows(arguments)
         case "capture":
             try await AgentCaptureCommands.capture(arguments)
+        case "record":
+            try await AgentRecordingCommands.record(arguments)
         case "ocr":
             try await AgentImageCommands.ocr(arguments)
         case "edit":
             try await AgentImageCommands.edit(arguments)
+        case "table-export":
+            try await AgentTableExportCommands.run(arguments)
         default:
             throw CLIError.usage("未知命令：\(arguments.command ?? "")。请使用 --help 查看可用命令。")
         }
@@ -171,7 +176,7 @@ enum AgentCLI {
             networkRequired: false,
             offlineCapable: true,
             missingSetup: missing,
-            notes: ["doctor 不请求权限、不访问网络", "截图与 OCR 在本机执行"]
+            notes: ["doctor 不请求权限、不访问网络", "截图、固定时长录屏与 OCR 在本机执行"]
         )
     }
 
@@ -194,7 +199,7 @@ enum AgentCLI {
     }
 
     private static let helpText = """
-    SnapFlow CLI \(version) · Mac 截图、OCR 与编辑
+    SnapFlow CLI \(version) · Mac 截图、OCR、编辑与录屏
 
     用法：
       snapflow doctor --json
@@ -202,9 +207,11 @@ enum AgentCLI {
       snapflow capture --mode fullscreen --output <png> --json
       snapflow capture --mode window --window-id <id> --output <png> --json
       snapflow capture --mode area --display <display-id> --rect <x,y,w,h> --output <png> --json
+      snapflow record --mode fullscreen --display <id> --duration <1...120> --output <mp4|gif> [--fps 1...30 --width 160...1920] --json
       snapflow ocr <image> --json
       snapflow edit <image|snapflow> --operations <json> --output <png|jpg> --json
       snapflow history --json
+      snapflow table-export <public-feishu-view-url> --output <new-directory> [--dry-run] --json
 
     通用选项：
       --json              输出机器可读 JSON

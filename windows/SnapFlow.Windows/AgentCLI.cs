@@ -7,7 +7,7 @@ namespace SnapFlow.Windows;
 
 public static class AgentCLI
 {
-    private const string Version = "0.1.0";
+    private const string Version = "0.2.0-preview.1";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -37,8 +37,8 @@ public static class AgentCLI
                         displayCount = Screen.AllScreens.Length,
                         networkRequired = false,
                         offlineCapable = true,
-                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr" },
-                        notes = new[] { "本机处理，不上传", "支持本机 OCR；此里程碑不包含录屏、GIF 或滚动截图" }
+                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr", "scroll", "record", "mp4", "gif", "clipboard", "gui-ocr", "hotkeys", "media-history" },
+                        notes = new[] { "本机处理，不上传", "滚动截图与录制最长 120 秒；多显示器和更多硬件仍待验收" }
                     });
                 case "windows":
                     if (options.Positionals.Count > 2 || options.Positionals.Count == 2 && options.Positionals[1] != "list")
@@ -56,12 +56,24 @@ public static class AgentCLI
                     return Capture(options);
                 case "ocr":
                     return await Ocr(options);
+                case "scroll":
+                    return await Scroll(options);
+                case "record":
+                    return await Record(options);
                 case "history":
                     RequirePositionals(options, 1);
-                    return Success("history", new { items = new CaptureHistory().List() });
+                    return Success("history", new { items = new MediaHistory().List() });
                 default:
                     throw new CommandException("USAGE_ERROR", $"未知命令：{options.Command}", 2);
             }
+        }
+        catch (RecordingException error)
+        {
+            return Failure(error.Code, error.Message, error.ExitCode);
+        }
+        catch (ScrollException error)
+        {
+            return Failure(error.Code, error.Message, error.ExitCode);
         }
         catch (OcrNoTextException error)
         {
@@ -83,6 +95,64 @@ public static class AgentCLI
         {
             return Failure("CAPTURE_FAILED", error.Message, 3);
         }
+    }
+
+    private static async Task<int> Record(Options options)
+    {
+        RequirePositionals(options, 1);
+        var formatText = Required(options, "--format");
+        var format = formatText switch
+        {
+            "mp4" => RecordingFormat.Mp4,
+            "gif" => RecordingFormat.Gif,
+            _ => throw new CommandException("INVALID_INPUT", "--format 只支持 mp4 或 gif", 2)
+        };
+        var output = Path.GetFullPath(Required(options, "--output"));
+        var region = ParseRectangle(options.Values.GetValueOrDefault("--rect"));
+        if (region is not null && options.Values.ContainsKey("--display"))
+            throw new CommandException("INVALID_INPUT", "--rect 与 --display 只能二选一", 2);
+        var display = OptionalInt(options, "--display", 0, 0, Screen.AllScreens.Length - 1);
+        var fps = OptionalInt(options, "--fps", 12, 1, 30);
+        var maxWidth = OptionalInt(options, "--max-width", 960, 160, 1920);
+        if (!int.TryParse(Required(options, "--duration"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var duration) || duration is < 1 or > 120)
+            throw new CommandException("INVALID_INPUT", "--duration 必须为 1–120 秒", 2);
+        var recordingOptions = new RecordingOptions(format, region, display, fps, maxWidth, !options.Flags.Contains("--hide-cursor"), duration);
+        RecordingOptionsValidator.Validate(recordingOptions);
+        var mediaOutput = new MediaOutput(output, RecordingOptionsValidator.Extension(format), options.Flags.Contains("--overwrite"));
+        if (options.Flags.Contains("--dry-run"))
+            return Success("record", new { dryRun = true, format = formatText, outputPath = output, duration, fps, maxWidth });
+        using var recorder = new ScreenRecorder();
+        await recorder.StartAsync(recordingOptions, output, options.Flags.Contains("--overwrite"));
+        var descriptor = await recorder.Completion;
+        return Success("record", descriptor);
+    }
+
+    private static async Task<int> Scroll(Options options)
+    {
+        RequirePositionals(options, 1);
+        var output = Path.GetFullPath(Required(options, "--output"));
+        ValidateOutput(output, options.Flags.Contains("--overwrite"));
+        var region = ParseRectangle(options.Values.GetValueOrDefault("--rect"));
+        if (region is null) throw new CommandException("INVALID_INPUT", "滚动截图必须提供 --rect x,y,width,height", 2);
+        var nonInteractive = options.Flags.Contains("--non-interactive");
+        var automatic = options.Flags.Contains("--automatic");
+        if (nonInteractive && !automatic) throw new CommandException("USAGE_ERROR", "非交互滚动截图必须同时提供 --automatic", 2);
+        if (options.Flags.Contains("--dry-run"))
+            return Success("scroll", new { dryRun = true, outputPath = output, automatic, nonInteractive });
+        using var controller = new ScrollCaptureController();
+        using var result = await controller.CaptureAsync(region.Value, automatic, !nonInteractive);
+        if (result is null) throw new CommandException("CANCELLED", "滚动截图已取消", 4);
+        var descriptor = ImageOutput.Save(result.Image, output, options.Flags.Contains("--overwrite"));
+        return Success("scroll", new
+        {
+            path = descriptor.Path,
+            bytes = descriptor.Bytes,
+            pixelWidth = descriptor.PixelWidth,
+            pixelHeight = descriptor.PixelHeight,
+            frameCount = result.FrameCount,
+            duration = result.Duration,
+            sha256 = descriptor.Sha256
+        });
     }
 
     private static async Task<int> Ocr(Options options)
@@ -197,8 +267,8 @@ public static class AgentCLI
     private static Options Parse(string[] args)
     {
         var result = new Options();
-        var valueOptions = new HashSet<string> { "--mode", "--output", "--window-id", "--display", "--rect" };
-        var flags = new HashSet<string> { "--json", "--overwrite", "--dry-run", "--non-interactive", "--help", "--version" };
+        var valueOptions = new HashSet<string> { "--mode", "--output", "--window-id", "--display", "--rect", "--format", "--fps", "--max-width", "--duration" };
+        var flags = new HashSet<string> { "--json", "--overwrite", "--dry-run", "--non-interactive", "--automatic", "--hide-cursor", "--help", "--version" };
         for (var index = 0; index < args.Length; index++)
         {
             var token = args[index];
@@ -253,7 +323,7 @@ public static class AgentCLI
     }
 
     private const string Help = """
-    SnapFlow Windows 0.1.0 · 本机截图与标注
+    SnapFlow Windows 0.2.0-preview.1 · 本机截图、滚动长图与录制
       snapflow doctor --json
       snapflow windows list --json
       snapflow capture --mode fullscreen [--display 0] --output <png|jpg> --json
@@ -261,6 +331,9 @@ public static class AgentCLI
       snapflow capture --mode area [--rect x,y,width,height] --output <png|jpg> --json
       snapflow history --json
       snapflow ocr <image> --json
+      snapflow scroll --rect x,y,width,height [--automatic] [--non-interactive] --output long.png --json
+      snapflow record --display 0 --format mp4 --duration 10 --output demo.mp4 --json
+      snapflow record --rect x,y,width,height --format gif --fps 12 --max-width 960 --duration 5 --output demo.gif --json
     默认不覆盖输出、不上传；--overwrite 明确允许覆盖，--dry-run 只验证参数。
     """;
 }

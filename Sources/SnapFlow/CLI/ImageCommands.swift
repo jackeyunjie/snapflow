@@ -4,6 +4,10 @@ struct CLIOCRResult: Encodable {
     let path: String
     let text: String
     let characters: Int
+    let originalWidth: Int
+    let originalHeight: Int
+    let selectedStrategy: String
+    let attempts: [OCRAttempt]
 }
 
 struct CLIEditResult: Encodable {
@@ -23,10 +27,18 @@ enum AgentImageCommands {
         }
         let inputURL = OutputWriter.url(for: arguments.positionals[1])
         let image = try ProjectDocument.readImage(at: inputURL)
-        let text = try await OCRService.recognize(image: image)
+        let report = try await OCRService.recognizeDetailed(image: image)
         CLIOutput.success(
             command: "ocr",
-            result: CLIOCRResult(path: inputURL.path, text: text, characters: text.count)
+            result: CLIOCRResult(
+                path: inputURL.path,
+                text: report.text,
+                characters: report.text.count,
+                originalWidth: report.originalWidth,
+                originalHeight: report.originalHeight,
+                selectedStrategy: report.selectedStrategy,
+                attempts: report.attempts
+            )
         )
     }
 

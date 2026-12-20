@@ -1,0 +1,75 @@
+namespace SnapFlow.Windows;
+
+public enum RecordingFormat
+{
+    Mp4,
+    Gif
+}
+
+public sealed record RecordingOptions(
+    RecordingFormat Format,
+    Rectangle? Region,
+    int DisplayIndex,
+    int Fps,
+    int MaxWidth,
+    bool ShowCursor,
+    int DurationSeconds);
+
+public sealed record RecordingDescriptor(
+    string Path,
+    string Format,
+    long Bytes,
+    int PixelWidth,
+    int PixelHeight,
+    double Duration,
+    int FrameCount,
+    int DroppedFrames,
+    string Sha256);
+
+public sealed class RecordingException : Exception
+{
+    public string Code { get; }
+    public int ExitCode { get; }
+    public RecordingException(string code, string message, int exitCode = 5) : base(message) { Code = code; ExitCode = exitCode; }
+}
+
+public sealed class CapturedFrame : IDisposable
+{
+    public Bitmap Image { get; }
+    public TimeSpan Timestamp { get; set; }
+    public CapturedFrame(Bitmap image, TimeSpan timestamp) { Image = image; Timestamp = timestamp; }
+    public void Dispose() => Image.Dispose();
+}
+
+public static class RecordingOptionsValidator
+{
+    public static void Validate(RecordingOptions options)
+    {
+        if (options.Region is null && (options.DisplayIndex < 0 || options.DisplayIndex >= Screen.AllScreens.Length))
+            throw new RecordingException("INVALID_INPUT", "显示器序号不存在。", 2);
+        if (options.Fps is < 1 or > 30) throw new RecordingException("INVALID_INPUT", "录制帧率必须为 1–30 fps。", 2);
+        if (options.MaxWidth is < 160 or > 1920) throw new RecordingException("INVALID_INPUT", "GIF 宽度必须为 160–1920 像素。", 2);
+        if (options.DurationSeconds is < 1 or > 120) throw new RecordingException("INVALID_INPUT", "录制时长必须为 1–120 秒。", 2);
+        if (options.Region is Rectangle region)
+        {
+            CaptureService.ValidateDimensions(region.Width, region.Height);
+            if (!SystemInformation.VirtualScreen.Contains(region)) throw new RecordingException("INVALID_INPUT", "录制区域超出虚拟屏幕。", 2);
+        }
+    }
+
+    public static string Extension(RecordingFormat format) => format == RecordingFormat.Mp4 ? ".mp4" : ".gif";
+
+    public static string RecordingsDirectory()
+    {
+        var overridePath = Environment.GetEnvironmentVariable("SNAPFLOW_HOME");
+        var root = string.IsNullOrWhiteSpace(overridePath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapFlow")
+            : overridePath;
+        var path = Path.Combine(root, "Recordings");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    public static string NewOutputPath(RecordingFormat format) => Path.Combine(
+        RecordingsDirectory(), $"SnapFlow-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}{Extension(format)}");
+}

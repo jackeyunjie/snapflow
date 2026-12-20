@@ -9,6 +9,9 @@ struct CLIEnvelope<Result: Encodable>: Encodable {
 struct CLIErrorResult: Encodable {
     let code: String
     let message: String
+    let originalWidth: Int?
+    let originalHeight: Int?
+    let attempts: [OCRAttempt]?
 }
 
 struct CLIErrorEnvelope: Encodable {
@@ -36,9 +39,20 @@ enum CLIOutput {
 
     static func fail(_ error: Error, command: String = "cli") -> Never {
         let cliError = CLIError.wrap(error)
+        var originalWidth: Int?
+        var originalHeight: Int?
+        var attempts: [OCRAttempt]?
+        if case .noText(let width, let height, let reportedAttempts) = cliError {
+            originalWidth = width
+            originalHeight = height
+            attempts = reportedAttempts
+        }
         let envelope = CLIErrorEnvelope(
             ok: false,
-            error: CLIErrorResult(code: cliError.code, message: cliError.message)
+            error: CLIErrorResult(
+                code: cliError.code, message: cliError.message,
+                originalWidth: originalWidth, originalHeight: originalHeight, attempts: attempts
+            )
         )
         if let data = try? data(for: envelope) {
             try? write(data, to: .standardError)

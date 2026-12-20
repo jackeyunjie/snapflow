@@ -91,7 +91,10 @@ struct ProjectDocument: Codable {
     }
 
     static func valid(annotation: Annotation) -> Bool {
-        guard annotation.points.count <= 100_000,
+        let validTextWidth = annotation.textWidth.map { $0.isFinite && (16...4096).contains($0) } ?? true
+        let validFont = annotation.fontName.map { ["System", "Rounded", "Serif", "Monospaced"].contains($0) } ?? true
+        guard validTextWidth, validFont,
+              annotation.points.count <= 100_000,
               annotation.text.count <= 100_000,
               annotation.number >= 0 && annotation.number <= 1_000_000,
               annotation.lineWidth.isFinite && (0.1...200).contains(annotation.lineWidth),

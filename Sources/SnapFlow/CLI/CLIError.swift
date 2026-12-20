@@ -7,7 +7,7 @@ enum CLIError: Error, Equatable {
     case notFound(String)
     case captureFailed(String)
     case outputExists(String)
-    case noText
+    case noText(width: Int, height: Int, attempts: [OCRAttempt])
     case notImplemented(String)
     case encodingFailed(String)
 
@@ -42,7 +42,8 @@ enum CLIError: Error, Equatable {
              .captureFailed(let message), .outputExists(let message), .notImplemented(let message),
              .encodingFailed(let message): message
         case .permissionRequired: "屏幕录制权限未授予。CLI 不会自动弹窗；请先在 SnapFlow App 中授权。"
-        case .noText: "图片中没有识别到文字。剪贴板未被修改。"
+        case .noText(let width, let height, let attempts):
+            OCRError.noText(width: width, height: height, attempts: attempts).localizedDescription
         }
     }
 
@@ -58,9 +59,18 @@ enum CLIError: Error, Equatable {
         }
         if let error = error as? OCRError {
             switch error {
-            case .noText: return .noText
+            case .noText(let width, let height, let attempts):
+                return .noText(width: width, height: height, attempts: attempts)
             case .invalidImage: return .invalidInput(error.localizedDescription)
-            case .recognitionFailed(let message): return .captureFailed(message)
+            case .recognitionFailed: return .captureFailed(error.localizedDescription)
+            }
+        }
+        if let error = error as? RecordingError {
+            switch error {
+            case .permissionRequired: return .permissionRequired
+            case .invalidConfiguration(let message): return .invalidInput(message)
+            case .noFrames, .cancelled, .encodingFailed: return .captureFailed(error.localizedDescription)
+            case .gifFailed: return .encodingFailed(error.localizedDescription)
             }
         }
         let nsError = error as NSError

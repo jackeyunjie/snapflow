@@ -8,14 +8,17 @@ let package = Package(
         .executableTarget(
             name: "SnapFlow",
             path: "Sources/SnapFlow",
+            resources: [.process("TableExport/Resources")],
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("AppKit"),
+                .linkedFramework("AVFoundation"),
                 .linkedFramework("Carbon"),
                 .linkedFramework("CoreImage"),
                 .linkedFramework("ScreenCaptureKit"),
                 .linkedFramework("SwiftUI"),
-                .linkedFramework("Vision")
+                .linkedFramework("Vision"),
+                .linkedFramework("WebKit")
             ]
         )
     ]

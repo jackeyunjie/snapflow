@@ -15,6 +15,10 @@ public sealed class MainForm : Form
 {
     private readonly CaptureService capture = new();
     private readonly CaptureHistory history = new();
+    private readonly MediaHistory mediaHistory = new();
+    private readonly HotkeyService hotkeys = new();
+    private ScreenRecorder? activeRecorder;
+    private RecordingControlForm? recordingControl;
 
     public MainForm()
     {
@@ -26,15 +30,19 @@ public sealed class MainForm : Form
         toolbar.Controls.Add(Button("窗口截图", CaptureWindow));
         toolbar.Controls.Add(Button("区域截图", CaptureArea));
         toolbar.Controls.Add(Button("截图历史", OpenHistory));
+        toolbar.Controls.Add(Button("快捷键设置", OpenHotkeySettings));
         var explanation = new Label
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(24),
             Font = new Font("Microsoft YaHei UI", 13),
-            Text = "选择截图方式，随后可添加多行文字和箭头，并导出 PNG / JPEG。\n\n截图自动保存在本机历史，不上传。\n\n支持本机 OCR（CLI）；当前里程碑不包含录屏、GIF、滚动截图或云同步。"
+            Text = "全屏、窗口、区域截图，支持文字、箭头、复制、PNG / JPEG 和本机 OCR。\n\n滚动截图支持实时预览；区域或全屏可录制 MP4 / GIF，最长 120 秒。\n\n全部保存在本机历史，不上传。"
         };
         Controls.Add(explanation);
         Controls.Add(toolbar);
+        hotkeys.CaptureRequested += (_, eventArgs) => StartAreaCapture(eventArgs.Mode);
+        try { hotkeys.Start(this); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "快捷键不可用", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
     private static Button Button(string title, EventHandler handler)
@@ -52,11 +60,14 @@ public sealed class MainForm : Form
         await CaptureImage(() => capture.CaptureWindow(id));
     }
 
-    private async void CaptureArea(object? sender, EventArgs e)
+    private void CaptureArea(object? sender, EventArgs e) => StartAreaCapture(CaptureMode.Screenshot);
+
+    private async void StartAreaCapture(CaptureMode initialMode)
     {
         Hide();
         Rectangle region;
-        using (var picker = new RegionSelectionForm())
+        CaptureMode mode;
+        using (var picker = new RegionSelectionForm(initialMode))
         {
             if (picker.ShowDialog() != DialogResult.OK)
             {
@@ -64,8 +75,106 @@ public sealed class MainForm : Form
                 return;
             }
             region = picker.SelectedRegion;
+            mode = picker.SelectedMode;
         }
-        await CaptureImage(() => capture.CaptureRegion(region), hideWindow: false);
+        if (mode == CaptureMode.Screenshot)
+        {
+            await CaptureImage(() => capture.CaptureRegion(region), hideWindow: false);
+            return;
+        }
+        if (mode == CaptureMode.Scroll)
+        {
+            await CaptureScroll(region);
+            return;
+        }
+        await StartRecording(region, mode);
+    }
+
+    private async Task CaptureScroll(Rectangle region)
+    {
+        try
+        {
+            using var controller = new ScrollCaptureController();
+            using var result = await controller.CaptureAsync(region, automatic: false, interactive: true);
+            if (result is null) return;
+            var descriptor = history.Save(result.Image);
+            new AnnotationEditorForm(new Bitmap(result.Image), descriptor.Path).Show(this);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "滚动截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            Show();
+        }
+    }
+
+    private async Task StartRecording(Rectangle region, CaptureMode mode)
+    {
+        if (activeRecorder is not null)
+        {
+            Show();
+            MessageBox.Show(this, "已有录制任务，请先停止或取消。", "录制");
+            return;
+        }
+        var recorder = new ScreenRecorder();
+        activeRecorder = recorder;
+        var format = mode == CaptureMode.Mp4 ? RecordingFormat.Mp4 : RecordingFormat.Gif;
+        var options = new RecordingOptions(format, region, 0, 12, 960, true, 120);
+        var control = new RecordingControlForm(recorder);
+        recordingControl = control;
+        control.Show();
+        try
+        {
+            await recorder.StartAsync(options, RecordingOptionsValidator.NewOutputPath(format), overwrite: false);
+            _ = ObserveRecording(recorder);
+        }
+        catch (Exception error)
+        {
+            control.CloseFromRecorder();
+            control.Dispose();
+            recordingControl = null;
+            activeRecorder = null;
+            recorder.Dispose();
+            Show();
+            MessageBox.Show(this, error.Message, "录制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async Task ObserveRecording(ScreenRecorder recorder)
+    {
+        try
+        {
+            var descriptor = await recorder.Completion;
+            Show();
+            new RecordingCompletionForm(descriptor).Show(this);
+        }
+        catch (TaskCanceledException) { }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "录制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            if (activeRecorder == recorder)
+            {
+                recordingControl?.CloseFromRecorder();
+                recordingControl?.Dispose();
+                recordingControl = null;
+                activeRecorder = null;
+                recorder.Dispose();
+                Show();
+            }
+        }
+    }
+
+    private void OpenHotkeySettings(object? sender, EventArgs e)
+    {
+        using var dialog = new HotkeySettingsForm(hotkeys.Settings);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try { hotkeys.Update(dialog.Value); }
+        catch (Exception error) { MessageBox.Show(this, error.Message, "快捷键设置", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
     private async Task CaptureImage(Func<Bitmap> action, bool hideWindow = true)
@@ -78,8 +187,8 @@ public sealed class MainForm : Form
                 await Task.Delay(250);
             }
             using var bitmap = action();
-            history.Save(bitmap);
-            var editor = new AnnotationEditorForm(new Bitmap(bitmap));
+            var descriptor = history.Save(bitmap);
+            var editor = new AnnotationEditorForm(new Bitmap(bitmap), descriptor.Path);
             editor.Show(this);
         }
         catch (Exception error)
@@ -94,17 +203,31 @@ public sealed class MainForm : Form
 
     private void OpenHistory(object? sender, EventArgs e)
     {
-        using var picker = new HistoryForm(history.List());
+        using var picker = new HistoryForm(mediaHistory.List());
         if (picker.ShowDialog(this) != DialogResult.OK || picker.SelectedPath is null) return;
         try
         {
-            using var bitmap = history.Open(picker.SelectedPath);
-            new AnnotationEditorForm(new Bitmap(bitmap)).Show(this);
+            if (picker.CopyRequested)
+            {
+                mediaHistory.CopyFile(picker.SelectedPath);
+                return;
+            }
+            if (picker.SelectedKind == "image")
+            {
+                using var bitmap = mediaHistory.OpenImage(picker.SelectedPath);
+                new AnnotationEditorForm(new Bitmap(bitmap), picker.SelectedPath).Show(this);
+            }
+            else mediaHistory.OpenContainingDirectory(picker.SelectedPath);
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, error.Message, "无法打开历史截图", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, error.Message, "无法打开历史记录", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        hotkeys.Dispose();
+        base.OnFormClosed(e);
     }
 }
 
@@ -137,25 +260,47 @@ public sealed class WindowPickerForm : Form
 public sealed class HistoryForm : Form
 {
     private readonly ListBox list = new() { Dock = DockStyle.Fill };
-    private readonly IReadOnlyList<HistoryEntry> entries;
+    private readonly IReadOnlyList<MediaHistoryEntry> entries;
+    private readonly Button open = new() { Text = "打开", Dock = DockStyle.Bottom, Height = 36 };
+    private readonly Button copy = new() { Text = "复制文件", Dock = DockStyle.Bottom, Height = 36 };
     public string? SelectedPath { get; private set; }
+    public string? SelectedKind { get; private set; }
+    public bool CopyRequested { get; private set; }
 
-    public HistoryForm(IReadOnlyList<HistoryEntry> entries)
+    public HistoryForm(IReadOnlyList<MediaHistoryEntry> entries)
     {
         this.entries = entries;
-        Text = "本地截图历史";
-        Size = new Size(720, 480);
-        foreach (var entry in entries) list.Items.Add($"{entry.CreatedAt} · {entry.PixelWidth}×{entry.PixelHeight} · {entry.Id}");
-        var ok = new Button { Text = "打开", DialogResult = DialogResult.OK, Dock = DockStyle.Bottom, Height = 36 };
+        Text = "本地截图与录制历史";
+        Size = new Size(820, 520);
+        foreach (var entry in entries)
+        {
+            var media = entry.Duration is double duration ? $" · {duration:F1}s" : entry.FrameCount is int frames ? $" · {frames}帧" : "";
+            list.Items.Add($"{entry.CreatedAt} · {entry.Kind} · {entry.PixelWidth}×{entry.PixelHeight}{media} · {entry.Id}");
+        }
         Controls.Add(list);
-        Controls.Add(ok);
-        AcceptButton = ok;
-        list.DoubleClick += (_, _) => Choose();
-        ok.Click += (_, _) => Choose();
+        Controls.Add(open);
+        Controls.Add(copy);
+        AcceptButton = open;
+        list.DoubleClick += (_, _) => Choose(false);
+        list.SelectedIndexChanged += (_, _) => UpdateOpenText();
+        open.Click += (_, _) => Choose(false);
+        copy.Click += (_, _) => Choose(true);
+        UpdateOpenText();
     }
 
-    private void Choose()
+    private void UpdateOpenText()
     {
-        if (list.SelectedIndex >= 0) SelectedPath = entries[list.SelectedIndex].Path;
+        if (list.SelectedIndex < 0) return;
+        open.Text = entries[list.SelectedIndex].Kind == "image" ? "打开" : "打开所在目录";
+    }
+
+    private void Choose(bool copyFile)
+    {
+        if (list.SelectedIndex < 0) return;
+        SelectedPath = entries[list.SelectedIndex].Path;
+        SelectedKind = entries[list.SelectedIndex].Kind;
+        CopyRequested = copyFile;
+        DialogResult = DialogResult.OK;
+        Close();
     }
 }

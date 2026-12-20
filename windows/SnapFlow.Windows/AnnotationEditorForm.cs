@@ -47,22 +47,29 @@ public sealed class AnnotationEditorForm : Form
     private readonly PictureBox canvas = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 27, 34) };
     private readonly ToolStripStatusLabel status = new("选择文字或箭头工具；所有处理均在本机完成。");
     private string tool = "Arrow";
+    private string? historyPath;
+    private bool dirty;
+    private bool ocrRunning;
     private PointF dragStart;
     private PointF dragEnd;
     private bool dragging;
 
-    public AnnotationEditorForm(Bitmap source)
+    public AnnotationEditorForm(Bitmap source, string? historyPath = null)
     {
         CaptureService.ValidateDimensions(source.Width, source.Height);
         image = source;
+        this.historyPath = historyPath;
         Text = "SnapFlow Windows · 标注";
         MinimumSize = new Size(800, 600);
         Size = new Size(1100, 800);
         KeyPreview = true;
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), WrapContents = false };
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), WrapContents = true };
         toolbar.Controls.Add(MakeButton("文字", () => { tool = "Text"; status.Text = "在图片上点击，输入多行文字。"; }));
         toolbar.Controls.Add(MakeButton("箭头", () => { tool = "Arrow"; status.Text = "拖拽绘制箭头。"; }));
         toolbar.Controls.Add(MakeButton("撤销", Undo));
+        toolbar.Controls.Add(MakeButton("完成并复制", CompleteAndCopy));
+        toolbar.Controls.Add(MakeButton("复制文件", CopyFile));
+        toolbar.Controls.Add(MakeButton("提取文字", () => _ = RunOcrAsync()));
         toolbar.Controls.Add(MakeButton("保存 PNG", () => Save("png")));
         toolbar.Controls.Add(MakeButton("保存 JPEG", () => Save("jpg")));
         var statusStrip = new StatusStrip();
@@ -114,6 +121,7 @@ public sealed class AnnotationEditorForm : Form
             if (!string.IsNullOrWhiteSpace(text))
             {
                 annotations.Add(new TextAnnotation { Start = point, Text = text, Width = Math.Min(600, image.Width - point.X) });
+                dirty = true;
                 canvas.Invalidate();
             }
             return;
@@ -136,7 +144,10 @@ public sealed class AnnotationEditorForm : Form
         dragging = false;
         dragEnd = ImagePoint(e.Location);
         if (Math.Abs(dragEnd.X - dragStart.X) + Math.Abs(dragEnd.Y - dragStart.Y) >= 4)
+        {
             annotations.Add(new ArrowAnnotation { Start = dragStart, End = dragEnd });
+            dirty = true;
+        }
         canvas.Invalidate();
     }
 
@@ -167,7 +178,11 @@ public sealed class AnnotationEditorForm : Form
 
     private void Undo()
     {
-        if (annotations.Count > 0) annotations.RemoveAt(annotations.Count - 1);
+        if (annotations.Count > 0)
+        {
+            annotations.RemoveAt(annotations.Count - 1);
+            dirty = true;
+        }
         canvas.Invalidate();
     }
 
@@ -185,11 +200,88 @@ public sealed class AnnotationEditorForm : Form
         {
             using var output = Render();
             var descriptor = ImageOutput.Save(output, dialog.FileName, overwrite: true);
+            historyPath = descriptor.Path;
+            dirty = false;
             status.Text = $"已保存 {descriptor.Path} · {descriptor.Bytes} 字节";
         }
         catch (Exception error)
         {
             MessageBox.Show(this, error.Message, "保存失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private string EnsureSavedRenderedCopy()
+    {
+        if (historyPath is not null && !dirty) return historyPath;
+        using var output = Render();
+        var descriptor = new CaptureHistory().Save(output);
+        historyPath = descriptor.Path;
+        dirty = false;
+        return descriptor.Path;
+    }
+
+    private void CompleteAndCopy()
+    {
+        try
+        {
+            EnsureSavedRenderedCopy();
+            using var output = Render();
+            ClipboardService.CopyImage(output);
+            Close();
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "复制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void CopyFile()
+    {
+        try
+        {
+            var path = EnsureSavedRenderedCopy();
+            ClipboardService.CopyFiles(new[] { path });
+            status.Text = $"已复制文件：{path}";
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "复制文件失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async Task RunOcrAsync()
+    {
+        if (ocrRunning) return;
+        ocrRunning = true;
+        status.Text = "正在本机识别文字…";
+        var directory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "SnapFlow", "Temp", Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(directory, "ocr.png");
+        try
+        {
+            Directory.CreateDirectory(directory);
+            using (var output = Render()) ImageOutput.Save(output, path);
+            var report = await OcrService.RecognizeAsync(path);
+            status.Text = $"识别完成：{report.Text.Length} 个字符";
+            using var result = new OcrResultForm(report);
+            result.ShowDialog(this);
+        }
+        catch (Exception error)
+        {
+            status.Text = "文字识别失败";
+            MessageBox.Show(this, error.Message, "提取文字", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+                if (Directory.Exists(directory)) Directory.Delete(directory);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            ocrRunning = false;
         }
     }
 

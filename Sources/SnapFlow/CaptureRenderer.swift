@@ -158,12 +158,7 @@ enum CaptureRenderer {
             color.setStroke()
             path.stroke()
         case .text:
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.boldSystemFont(ofSize: annotation.fontSize),
-                .foregroundColor: color,
-                .backgroundColor: NSColor.black.withAlphaComponent(0.001)
-            ]
-            NSAttributedString(string: annotation.text, attributes: attributes).draw(at: annotation.start)
+            TextLayout.draw(annotation, color: color)
         case .counter:
             let radius = max(20, annotation.lineWidth * 4)
             let center = annotation.start

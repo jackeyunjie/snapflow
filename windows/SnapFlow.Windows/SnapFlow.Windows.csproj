@@ -10,7 +10,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>SnapFlow.Windows</AssemblyName>
     <RootNamespace>SnapFlow.Windows</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0-preview.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="CliProgram.cs" />

@@ -67,6 +67,9 @@ struct Annotation: Identifiable, Codable, Equatable {
     var lineWidth: Double = 5
     var text = "输入文字"
     var fontSize: Double = 30
+    var textWidth: Double? = nil
+    var fontName: String? = nil
+    var isBold: Bool? = nil
     var number = 1
     var points: [CGPoint] = []
 
@@ -79,6 +82,9 @@ struct Annotation: Identifiable, Codable, Equatable {
         lineWidth: Double = 5,
         text: String = "输入文字",
         fontSize: Double = 30,
+        textWidth: Double? = nil,
+        fontName: String? = nil,
+        isBold: Bool? = nil,
         number: Int = 1,
         points: [CGPoint] = []
     ) {
@@ -90,6 +96,9 @@ struct Annotation: Identifiable, Codable, Equatable {
         self.lineWidth = lineWidth
         self.text = text
         self.fontSize = fontSize
+        self.textWidth = textWidth
+        self.fontName = fontName
+        self.isBold = isBold
         self.number = number
         self.points = points
     }
@@ -98,8 +107,7 @@ struct Annotation: Identifiable, Codable, Equatable {
         var rect: CGRect
         switch kind {
         case .text:
-            let width = max(fontSize, Double(text.count) * fontSize * 0.62)
-            rect = CGRect(x: start.x, y: start.y, width: width, height: fontSize * 1.3)
+            rect = TextLayout.bounds(for: self)
         case .counter:
             let radius = max(20, lineWidth * 4)
             rect = CGRect(x: start.x - radius, y: start.y - radius, width: radius * 2, height: radius * 2)
@@ -185,11 +193,21 @@ enum CaptureSource: String, Codable {
     case clipboard
     case imported
     case sample
+    case scrolling
 }
 
 struct CaptureResult {
     let image: NSImage
     let source: CaptureSource
+    let region: CGRect?
+    let displayID: UInt32?
+
+    init(image: NSImage, source: CaptureSource, region: CGRect? = nil, displayID: UInt32? = nil) {
+        self.image = image
+        self.source = source
+        self.region = region
+        self.displayID = displayID
+    }
 }
 
 enum CaptureError: LocalizedError, Equatable {
