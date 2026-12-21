@@ -10,8 +10,8 @@ struct CLIArguments {
     var overwrite: Bool { flags.contains("--overwrite") }
 
     static func parse(_ arguments: [String]) throws -> CLIArguments {
-        let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image"]
-        let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--help", "--version"]
+        let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image", "--duration", "--duration-minutes", "--fps", "--width", "--max-width", "--format", "--audio"]
+        let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--allow-experimental-duration", "--help", "--version"]
         var positionals: [String] = []
         var options: [String: String] = [:]
         var flags = Set<String>()
@@ -47,12 +47,23 @@ struct CLIArguments {
     }
 }
 
+struct DoctorDisplay: Encodable {
+    let id: UInt32
+    let x: Int
+    let y: Int
+    let width: Int
+    let height: Int
+    let scaleFactor: Double
+    let primary: Bool
+}
+
 struct DoctorResult: Encodable {
     let cliVersion: String
     let appVersion: String
     let macOSVersion: String
     let architecture: String
     let displayCount: Int
+    let displays: [DoctorDisplay]
     let screenRecordingGranted: Bool
     let accessibilityGranted: Bool
     let networkRequired: Bool
@@ -74,8 +85,8 @@ struct HistoryResult: Encodable {
 }
 
 enum AgentCLI {
-    static let version = "0.2.0"
-    private static let commands: Set<String> = ["doctor", "windows", "capture", "ocr", "edit", "history", "help", "version"]
+    static let version = "0.3.0"
+    private static let commands: Set<String> = ["doctor", "windows", "capture", "record", "ocr", "edit", "history", "table-export", "help", "version"]
 
     static func handles(_ arguments: [String]) -> Bool {
         let arguments = Array(arguments.dropFirst())
@@ -89,8 +100,9 @@ enum AgentCLI {
     }
 
     private static let legacyDiagnostics: Set<String> = [
-        "--render-sample", "--list-windows", "--ocr-sample", "--project-smoke", "--safety-smoke",
-        "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke"
+        "--render-sample", "--list-windows", "--ocr-sample", "--ocr-small-smoke", "--project-smoke", "--safety-smoke",
+        "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke", "--text-smoke",
+        "--gif-smoke", "--recording-writer-smoke", "--audio-writer-smoke", "--audio-mixer-smoke", "--audio-correctness-smoke", "--audio-timestamp-smoke", "--microphone-lifecycle-smoke", "--segmented-recording-smoke", "--segmented-export-smoke", "--segmented-early-stop-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke"
     ]
 
     static func run(_ arguments: [String]) {
@@ -145,10 +157,14 @@ enum AgentCLI {
             try await AgentCaptureCommands.windows(arguments)
         case "capture":
             try await AgentCaptureCommands.capture(arguments)
+        case "record":
+            try await AgentRecordingCommands.record(arguments)
         case "ocr":
             try await AgentImageCommands.ocr(arguments)
         case "edit":
             try await AgentImageCommands.edit(arguments)
+        case "table-export":
+            try await AgentTableExportCommands.run(arguments)
         default:
             throw CLIError.usage("未知命令：\(arguments.command ?? "")。请使用 --help 查看可用命令。")
         }
@@ -166,13 +182,33 @@ enum AgentCLI {
             macOSVersion: ProcessInfo.processInfo.operatingSystemVersionString,
             architecture: architecture,
             displayCount: NSScreen.screens.count,
+            displays: discoveredDisplays(),
             screenRecordingGranted: screenGranted,
             accessibilityGranted: accessibilityGranted,
             networkRequired: false,
             offlineCapable: true,
             missingSetup: missing,
-            notes: ["doctor 不请求权限、不访问网络", "截图与 OCR 在本机执行"]
+            notes: ["doctor 不请求权限、不访问网络", "截图、固定时长录屏与 OCR 在本机执行"]
         )
+    }
+
+    private static func discoveredDisplays() -> [DoctorDisplay] {
+        let screens = NSScreen.screens
+        let globalHeight = screens.first?.frame.height ?? 0
+        let geometryScale = screens.first?.backingScaleFactor ?? 1
+        return screens.enumerated().compactMap { index, screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return nil }
+            let scale = screen.backingScaleFactor
+            return DoctorDisplay(
+                id: id,
+                x: Int((screen.frame.origin.x * geometryScale).rounded()),
+                y: Int(((globalHeight - screen.frame.origin.y - screen.frame.height) * geometryScale).rounded()),
+                width: Int((screen.frame.width * scale).rounded()),
+                height: Int((screen.frame.height * scale).rounded()),
+                scaleFactor: scale,
+                primary: index == 0
+            )
+        }
     }
 
     private static var architecture: String {
@@ -194,7 +230,7 @@ enum AgentCLI {
     }
 
     private static let helpText = """
-    SnapFlow CLI \(version) · Mac 截图、OCR 与编辑
+    SnapFlow CLI \(version) · Mac 截图、OCR、编辑与录屏
 
     用法：
       snapflow doctor --json
@@ -202,9 +238,12 @@ enum AgentCLI {
       snapflow capture --mode fullscreen --output <png> --json
       snapflow capture --mode window --window-id <id> --output <png> --json
       snapflow capture --mode area --display <display-id> --rect <x,y,w,h> --output <png> --json
+      snapflow record --mode fullscreen --display <id> --duration <1...120> --output <mp4|gif> [--audio none|system|microphone|mix] [--fps 1...30 --max-width 160...1920] --json
+      snapflow record --mode fullscreen --duration-minutes <1...120> --audio none|system|microphone|mix --output <mp4> --json
       snapflow ocr <image> --json
       snapflow edit <image|snapflow> --operations <json> --output <png|jpg> --json
       snapflow history --json
+      snapflow table-export <public-feishu-view-url> --output <new-directory> [--dry-run] --json
 
     通用选项：
       --json              输出机器可读 JSON
@@ -214,7 +253,11 @@ enum AgentCLI {
       --help              显示此帮助
       --version           显示版本
 
-    坐标：窗口和显示器使用逻辑点、顶部原点；编辑操作使用图像像素、顶部原点。
+    坐标：capture 的显示器选区沿用逻辑点；编辑操作使用图像像素，均为顶部原点。
+    doctor.displays 提供平台显示器 ID、全局物理几何和缩放比例。
+    CLI 默认静音；麦克风/混音需要先在 App 中授权，CLI 不弹权限框。GIF 永远无声。
+    分钟录制每 300 秒分段并生成 <名称>.timeline.json；60/120 分钟能力须以实际验收为准。
+    超过 1 分钟的实验验收需显式加 --allow-experimental-duration；普通菜单暂不开放更长时长。
     CLI 不上传、不删除、不发消息、不修改剪贴板；缺权限时返回 PERMISSION_REQUIRED。
     高级编辑通过 --operations 的 JSON 文件提供，这是确定性原始操作入口。
     """

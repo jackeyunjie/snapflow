@@ -7,9 +7,15 @@ enum CLIError: Error, Equatable {
     case notFound(String)
     case captureFailed(String)
     case outputExists(String)
-    case noText
+    case noText(width: Int, height: Int, attempts: [OCRAttempt])
     case notImplemented(String)
     case encodingFailed(String)
+    case audioDeviceUnavailable(String)
+    case audioAccessDenied
+    case audioCaptureFailed(String)
+    case audioEncodingFailed(String)
+    case cancelled
+    case partialOutput(RecordingPartialOutput)
 
     var code: String {
         switch self {
@@ -22,15 +28,21 @@ enum CLIError: Error, Equatable {
         case .noText: "NO_TEXT"
         case .notImplemented: "NOT_IMPLEMENTED"
         case .encodingFailed: "ENCODING_FAILED"
+        case .audioDeviceUnavailable: "AUDIO_DEVICE_UNAVAILABLE"
+        case .audioAccessDenied: "AUDIO_ACCESS_DENIED"
+        case .audioCaptureFailed: "AUDIO_CAPTURE_FAILED"
+        case .audioEncodingFailed: "AUDIO_ENCODING_FAILED"
+        case .cancelled: "CANCELLED"
+        case .partialOutput: "PARTIAL_OUTPUT"
         }
     }
 
     var exitCode: Int32 {
         switch self {
         case .usage, .invalidInput, .notImplemented: 2
-        case .permissionRequired: 3
-        case .notFound: 4
-        case .captureFailed, .encodingFailed: 5
+        case .permissionRequired, .audioAccessDenied: 3
+        case .notFound, .cancelled: 4
+        case .captureFailed, .encodingFailed, .audioDeviceUnavailable, .audioCaptureFailed, .audioEncodingFailed, .partialOutput: 5
         case .outputExists: 6
         case .noText: 7
         }
@@ -40,9 +52,14 @@ enum CLIError: Error, Equatable {
         switch self {
         case .usage(let message), .invalidInput(let message), .notFound(let message),
              .captureFailed(let message), .outputExists(let message), .notImplemented(let message),
-             .encodingFailed(let message): message
+             .encodingFailed(let message), .audioDeviceUnavailable(let message),
+             .audioCaptureFailed(let message), .audioEncodingFailed(let message): message
+        case .audioAccessDenied: RecordingError.audioAccessDenied.localizedDescription
+        case .cancelled: RecordingError.cancelled.localizedDescription
+        case .partialOutput(let details): "录制未完整完成。可靠分段与时间轴：\(details.timelinePath ?? "无时间轴文件")"
         case .permissionRequired: "屏幕录制权限未授予。CLI 不会自动弹窗；请先在 SnapFlow App 中授权。"
-        case .noText: "图片中没有识别到文字。剪贴板未被修改。"
+        case .noText(let width, let height, let attempts):
+            OCRError.noText(width: width, height: height, attempts: attempts).localizedDescription
         }
     }
 
@@ -58,9 +75,24 @@ enum CLIError: Error, Equatable {
         }
         if let error = error as? OCRError {
             switch error {
-            case .noText: return .noText
+            case .noText(let width, let height, let attempts):
+                return .noText(width: width, height: height, attempts: attempts)
             case .invalidImage: return .invalidInput(error.localizedDescription)
-            case .recognitionFailed(let message): return .captureFailed(message)
+            case .recognitionFailed: return .captureFailed(error.localizedDescription)
+            }
+        }
+        if let error = error as? RecordingError {
+            switch error {
+            case .permissionRequired: return .permissionRequired
+            case .invalidConfiguration(let message): return .invalidInput(message)
+            case .noFrames, .encodingFailed: return .captureFailed(error.localizedDescription)
+            case .cancelled: return .cancelled
+            case .partialOutput(let details): return .partialOutput(details)
+            case .audioDeviceUnavailable: return .audioDeviceUnavailable(error.localizedDescription)
+            case .audioAccessDenied: return .audioAccessDenied
+            case .audioCaptureFailed: return .audioCaptureFailed(error.localizedDescription)
+            case .audioEncodingFailed: return .audioEncodingFailed(error.localizedDescription)
+            case .gifFailed: return .encodingFailed(error.localizedDescription)
             }
         }
         let nsError = error as NSError
@@ -68,6 +100,6 @@ enum CLIError: Error, Equatable {
            [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(nsError.code) {
             return .notFound("输入文件不存在。")
         }
-        return .invalidInput(error.localizedDescription)
+        return .captureFailed(error.localizedDescription)
     }
 }

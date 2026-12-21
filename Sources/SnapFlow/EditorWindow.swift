@@ -297,6 +297,31 @@ private struct EditorView: View {
                         .foregroundStyle(.secondary)
                     if selected.kind == .text {
                         Button("编辑文字") { editingAnnotation = selected }
+                        Picker("字体", selection: Binding(
+                            get: { selected.fontName ?? "System" },
+                            set: { value in updateAnnotation(selected.id) { $0.fontName = value } }
+                        )) {
+                            Text("系统").tag("System")
+                            Text("圆体").tag("Rounded")
+                            Text("衬线").tag("Serif")
+                            Text("等宽").tag("Monospaced")
+                        }
+                        Toggle("粗体", isOn: Binding(
+                            get: { selected.isBold ?? true },
+                            set: { value in updateAnnotation(selected.id) { $0.isBold = value } }
+                        ))
+                        Text("字号 \(Int(selected.fontSize))")
+                            .font(.caption)
+                        Slider(value: Binding(
+                            get: { selected.fontSize },
+                            set: { value in updateAnnotation(selected.id) { $0.fontSize = value } }
+                        ), in: 12...120)
+                        Text("换行宽度 \(Int(selected.textWidth ?? 240))")
+                            .font(.caption)
+                        Slider(value: Binding(
+                            get: { selected.textWidth ?? 240 },
+                            set: { value in updateAnnotation(selected.id) { $0.textWidth = value } }
+                        ), in: 80...1200)
                     }
                     Button("删除此标注", role: .destructive) { document.deleteSelected() }
                 }
@@ -343,6 +368,12 @@ private struct EditorView: View {
         }
     }
 
+    private func updateAnnotation(_ id: UUID, _ change: (inout Annotation) -> Void) {
+        guard let index = document.annotations.firstIndex(where: { $0.id == id }) else { return }
+        document.checkpoint()
+        change(&document.annotations[index])
+    }
+
     private func annotationAccessibilityLabel(_ annotation: Annotation) -> String {
         var label = annotation.kind.title
         if annotation.kind == .counter { label += " \(annotation.number)" }
@@ -374,6 +405,7 @@ private struct TextEditSheet: View {
     let annotation: Annotation
     let onSave: (String) -> Void
     @State private var text: String
+    @FocusState private var editorFocused: Bool
 
     init(annotation: Annotation, onSave: @escaping (String) -> Void) {
         self.annotation = annotation
@@ -385,17 +417,19 @@ private struct TextEditSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("标注文字")
                 .font(.title3.bold())
-            TextField("输入要强调的内容", text: $text)
-                .textFieldStyle(.roundedBorder)
+            TextEditor(text: $text)
                 .font(.system(size: 18))
+                .frame(minHeight: 150)
+                .focused($editorFocused)
+                .onAppear { editorFocused = true }
             HStack {
                 Spacer()
-                Button("完成") { onSave(text) }
+                Button("完成") { onSave(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "文字" : text) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.return)
             }
         }
         .padding(24)
-        .frame(width: 420)
+        .frame(width: 560, height: 340)
     }
 }

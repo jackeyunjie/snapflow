@@ -1,0 +1,95 @@
+{
+  "schemaVersion": "1.0",
+  "scope": ["record", "doctor.displays"],
+  "legacyCaptureCoordinates": "display-local logical points; unchanged",
+  "recordRectCoordinates": {
+    "status": "not_implemented",
+    "rule": "explicitly rejected with NOT_IMPLEMENTED; never falls back to fullscreen"
+  },
+  "displayIds": "read doctor.result.displays; never hard-code across platforms",
+  "dryRun": {
+    "opensDevices": false,
+    "createsMedia": false,
+    "outputRequired": true
+  },
+  "cases": [
+    {
+      "name": "legacy-fullscreen",
+      "arguments": ["record", "--mode", "fullscreen", "--duration", "1", "--output", "legacy.mp4", "--dry-run", "--json"],
+      "exitCode": 0,
+      "result": {"mode": "fullscreen", "duration": 1, "fps": 12, "maxWidth": 960, "audioMode": "none", "format": "mp4"}
+    },
+    {
+      "name": "system-audio-and-format",
+      "arguments": ["record", "--mode", "fullscreen", "--duration", "1", "--audio", "system", "--format", "mp4", "--max-width", "1280", "--output", "system.mp4", "--dry-run", "--json"],
+      "exitCode": 0,
+      "result": {"audioMode": "system", "format": "mp4", "maxWidth": 1280}
+    },
+    {
+      "name": "width-alias",
+      "arguments": ["record", "--duration", "1", "--width", "1280", "--output", "legacy.mp4", "--dry-run", "--json"],
+      "exitCode": 0,
+      "result": {"maxWidth": 1280, "audioMode": "none"}
+    },
+    {
+      "name": "conflicting-width-alias",
+      "arguments": ["record", "--duration", "1", "--width", "960", "--max-width", "1280", "--output", "bad.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "INVALID_INPUT"
+    },
+    {
+      "name": "gif-is-silent",
+      "arguments": ["record", "--duration", "1", "--audio", "system", "--output", "bad.gif", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "INVALID_INPUT"
+    },
+    {
+      "name": "conflicting-format",
+      "arguments": ["record", "--duration", "1", "--format", "gif", "--output", "bad.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "INVALID_INPUT"
+    },
+    {
+      "name": "minutes-dry-run",
+      "arguments": ["record", "--duration-minutes", "1", "--output", "long.mp4", "--dry-run", "--json"],
+      "exitCode": 0,
+      "result": {"duration": 60, "durationMinutes": 1, "audioMode": "none", "format": "mp4"}
+    },
+    {
+      "name": "rect-is-explicitly-rejected",
+      "arguments": ["record", "--duration", "1", "--rect", "0,0,640,480", "--output", "area.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "NOT_IMPLEMENTED"
+    },
+    {
+      "name": "equal-numeric-width-alias",
+      "arguments": ["record", "--duration", "1", "--width", "960", "--max-width", "960.0", "--output", "legacy.mp4", "--dry-run", "--json"],
+      "exitCode": 0,
+      "result": {"maxWidth": 960}
+    },
+    {
+      "name": "experimental-duration-requires-opt-in",
+      "arguments": ["record", "--duration-minutes", "2", "--output", "long.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "NOT_IMPLEMENTED"
+    },
+    {
+      "name": "duration-arguments-are-exclusive",
+      "arguments": ["record", "--duration", "1", "--duration-minutes", "1", "--output", "conflict.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "INVALID_INPUT"
+    },
+    {
+      "name": "experimental-over-thirty-minutes-rejected",
+      "arguments": ["record", "--duration-minutes", "120", "--allow-experimental-duration", "--output", "long.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "NOT_IMPLEMENTED"
+    },
+    {
+      "name": "doctor-displays",
+      "arguments": ["doctor", "--json"],
+      "exitCode": 0,
+      "displayFields": ["id", "x", "y", "width", "height", "scaleFactor", "primary"]
+    }
+  ]
+}

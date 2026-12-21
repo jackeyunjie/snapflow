@@ -1,7 +1,13 @@
 #!/bin/bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+NEEDS_BUILD=false
 if [[ ! -x "$ROOT/dist/SnapFlow.app/Contents/MacOS/SnapFlow" ]]; then
+  NEEDS_BUILD=true
+elif [[ -n "$(find "$ROOT/Sources" "$ROOT/Resources" "$ROOT/Package.swift" "$ROOT/scripts/build-app.sh" -type f -newer "$ROOT/dist/SnapFlow.app/Contents/MacOS/SnapFlow" -print -quit)" ]]; then
+  NEEDS_BUILD=true
+fi
+if [[ "$NEEDS_BUILD" == true ]]; then
   "$ROOT/scripts/build-app.sh" release >&2
 fi
 exec "$ROOT/dist/SnapFlow.app/Contents/MacOS/SnapFlow" "$@"

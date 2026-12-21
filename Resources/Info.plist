@@ -10,12 +10,13 @@
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundleName</key><string>SnapFlow</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0-beta.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0-beta.2</string>
+  <key>CFBundleVersion</key><string>4</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
-  <key>NSScreenCaptureUsageDescription</key><string>瞬图需要屏幕录制权限，才能按你的指令截取画面。截图只保存在本机。</string>
+  <key>NSScreenCaptureUsageDescription</key><string>瞬图需要屏幕录制与系统音频权限，才能按你的指令录制画面和系统声音。内容只保存在本机。</string>
+  <key>NSMicrophoneUsageDescription</key><string>只有在你选择麦克风或混音录制时，瞬图才使用麦克风。音频只保存在本机。</string>
   <key>CFBundleDocumentTypes</key>
   <array>
     <dict>

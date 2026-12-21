@@ -39,11 +39,14 @@ final class CaptureService: NSObject {
                 let screen = try currentScreen()
                 let background = try await captureDisplay(screen: screen)
                 guard token == generation else { return }
-                let window = AreaSelectionWindow(screen: screen, image: background) { [weak self] image in
+                let window = AreaSelectionWindow(screen: screen, image: background) { [weak self] selection in
                     guard let self, token == self.generation else { return }
                     self.selectionWindow = nil
-                    if let image {
-                        self.onCapture?(CaptureResult(image: image, source: .area))
+                    if let selection {
+                        self.onCapture?(CaptureResult(
+                            image: selection.image, source: .area, region: selection.region,
+                            displayID: screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+                        ))
                     } else {
                         self.onCancel?()
                     }
@@ -87,7 +90,7 @@ final class CaptureService: NSObject {
                 }
                 onCapture?(CaptureResult(
                     image: NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height)),
-                    source: .area
+                    source: .area, region: requested, displayID: displayID
                 ))
             } catch {
                 guard token == generation else { return }
@@ -171,6 +174,13 @@ final class CaptureService: NSObject {
                 onFailure?(mapped(error))
             }
         }
+    }
+
+    func cancel() {
+        generation &+= 1
+        lastOperation = nil
+        selectionWindow?.close()
+        selectionWindow = nil
     }
 
     func retryLastOperation() {

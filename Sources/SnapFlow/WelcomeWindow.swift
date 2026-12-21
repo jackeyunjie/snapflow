@@ -81,7 +81,7 @@ private struct WelcomeView: View {
                     .controlSize(.large)
             }
 
-            Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development") · 当前专注静态截图；录屏、滚动截图和云分享尚未提供")
+            Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development") · 截图、录屏、滚动截图与本机 OCR")
                 .font(.system(size: 10))
                 .foregroundStyle(.tertiary)
         }

@@ -24,6 +24,9 @@ struct EditOperation: Decodable {
     let color: String?
     let lineWidth: Double?
     let fontSize: Double?
+    let textWidth: Double?
+    let fontName: String?
+    let bold: Bool?
 }
 
 struct EditApplySummary {
@@ -126,7 +129,10 @@ enum EditOperationEngine {
                 color: color,
                 lineWidth: lineWidth,
                 text: text,
-                fontSize: fontSize
+                fontSize: fontSize,
+                textWidth: operation.textWidth,
+                fontName: operation.fontName,
+                isBold: operation.bold
             )
         case .counter:
             return Annotation(
