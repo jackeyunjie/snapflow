@@ -104,6 +104,39 @@ public sealed class ScrollStitcher : IDisposable
         return new ScrollUpdate(ScrollStatus.Appended, match.Overlap, Math.Max(0, 1 - match.Score * 2), OutputHeight);
     }
 
+    internal void Reanchor(Bitmap image)
+    {
+        ObjectDisposedException.ThrowIf(disposed, this);
+        var next = Rasterize(image);
+        try
+        {
+            if (segments.Count == 0)
+            {
+                ValidateSize(next.Width, next.Height);
+                segments.Add(new Bitmap(image));
+                last?.Dispose();
+                last = next;
+                next = null!;
+                FrameCount = 1;
+                OutputHeight = segments[0].Height;
+            }
+            else
+            {
+                if (next.Width != segments[0].Width)
+                    throw new ScrollException("WIDTH_MISMATCH", "重新对齐的选区宽度与已有内容不同。");
+                last?.Dispose();
+                last = next;
+                next = null!;
+            }
+            duplicateCount = 0;
+            ReachedEnd = false;
+        }
+        finally
+        {
+            next?.Dispose();
+        }
+    }
+
     public Bitmap Render()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
@@ -128,7 +161,7 @@ public sealed class ScrollStitcher : IDisposable
 
     private static Candidate BestOverlap(Raster previous, Raster next)
     {
-        var minimumOverlap = Math.Max(8, Math.Min(previous.Height / 5, 96));
+        var minimumOverlap = Math.Clamp((int)Math.Round(previous.Height * 0.35), Math.Min(32, Math.Max(8, previous.Height / 4)), Math.Max(1, previous.Height - 8));
         Candidate? best = null;
         Candidate? second = null;
         for (var overlap = previous.Height - 1; overlap >= minimumOverlap; overlap--)

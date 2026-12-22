@@ -44,7 +44,7 @@ public sealed class RegionSelectionForm : Form
             WrapContents = true
         };
         toolbar.Controls.Add(ModeButton("截图", CaptureMode.Screenshot));
-        toolbar.Controls.Add(ModeButton("滚动截图", CaptureMode.Scroll));
+        toolbar.Controls.Add(ModeButton("长截图", CaptureMode.Scroll));
         toolbar.Controls.Add(ModeButton("MP4", CaptureMode.Mp4));
         toolbar.Controls.Add(ModeButton("GIF", CaptureMode.Gif));
         audioSelector.Items.AddRange(new object[]
@@ -87,7 +87,7 @@ public sealed class RegionSelectionForm : Form
         confirm.Text = SelectedMode switch
         {
             CaptureMode.Screenshot => "开始截图",
-            CaptureMode.Scroll => "开始滚动截图",
+            CaptureMode.Scroll => "开始长截图",
             CaptureMode.Mp4 => "开始 MP4",
             CaptureMode.Gif => "开始 GIF",
             _ => "开始"

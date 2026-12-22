@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace SnapFlow.Windows;
 
@@ -37,7 +38,7 @@ public static class AgentCLI
                         displayCount = Screen.AllScreens.Length,
                         networkRequired = false,
                         offlineCapable = true,
-                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr", "scroll", "record", "mp4", "gif", "clipboard", "gui-ocr", "hotkeys", "media-history", "system-audio", "microphone-audio", "audio-mix", "aac", "video-ingest", "standard-extraction", "deep-extraction", "windows-speech-asr", "html5-playback", "long-record-30m", "local-api", "knowledge-search" },
+                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr", "scroll", "table-shot", "record", "mp4", "gif", "clipboard", "gui-ocr", "hotkeys", "media-history", "system-audio", "microphone-audio", "audio-mix", "aac", "video-ingest", "standard-extraction", "deep-extraction", "windows-speech-asr", "html5-playback", "long-record-30m", "local-api", "knowledge-search" },
                         mediaTools = MediaToolsStatus(),
                         notes = new[] { "本机处理；云端模型仅在显式配置后使用", "长录制已实测 30 分钟；60/120 分钟、真实内容平台和 2× 本地 ASR 质量仍待验收" }
                     });
@@ -57,6 +58,8 @@ public static class AgentCLI
                     return Capture(options);
                 case "ocr":
                     return await Ocr(options);
+                case "table-shot":
+                    return TableShot(options);
                 case "scroll":
                     return await Scroll(options);
                 case "record":
@@ -289,7 +292,7 @@ public static class AgentCLI
         if (nonInteractive && !automatic) throw new CommandException("USAGE_ERROR", "非交互滚动截图必须同时提供 --automatic", 2);
         if (options.Flags.Contains("--dry-run"))
             return Success("scroll", new { dryRun = true, outputPath = output, automatic, nonInteractive });
-        using var controller = new ScrollCaptureController();
+        using var controller = new ScrollCaptureController { EnableKeyboardHook = false };
         using var result = await controller.CaptureAsync(region.Value, automatic, !nonInteractive);
         if (result is null) throw new CommandException("CANCELLED", "滚动截图已取消", 4);
         var descriptor = ImageOutput.Save(result.Image, output, options.Flags.Contains("--overwrite"));
@@ -369,6 +372,153 @@ public static class AgentCLI
         return service.CaptureRegion(picker.SelectedRegion);
     }
 
+    private sealed class TableShotOutputDto
+    {
+        public string Layout { get; set; } = "";
+        public int BandCount { get; set; }
+        public string Path { get; set; } = "";
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? PixelWidth { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public int? PixelHeight { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? Bytes { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Sha256 { get; set; }
+    }
+
+    private static int TableShot(Options options)
+    {
+        RequirePositionals(options, 1);
+        var useClipboard = options.Flags.Contains("--clipboard");
+        var hasInput = options.Values.TryGetValue("--input", out var inputPath);
+        if (useClipboard == hasInput)
+            throw new CommandException("INVALID_INPUT", "请二选一指定来源：--clipboard（只读剪贴板表格）或 --input <路径>。", 2);
+
+        var bandWidth = OptionalInt(options, "--band-width", TableSnapshotRenderer.DefaultBandWidth, TableSnapshotRenderer.MinBandWidth, TableSnapshotRenderer.MaxBandWidth);
+        var layoutRaw = options.Values.GetValueOrDefault("--layout", "banded");
+        if (layoutRaw is not ("banded" or "full" or "both"))
+            throw new CommandException("INVALID_INPUT", "--layout 只支持 banded（分带可读图，默认）、full（整宽原图）或 both。", 2);
+
+        var output = Path.GetFullPath(Required(options, "--output"));
+        var overwrite = options.Flags.Contains("--overwrite");
+        var targets = new List<(string Layout, string Path)>();
+        if (layoutRaw == "both")
+        {
+            var ext = Path.GetExtension(output).ToLowerInvariant();
+            if (ext is not ("" or ".png"))
+                throw new CommandException("INVALID_INPUT", "--layout both 时 --output 请给路径前缀（或 .png 路径）。", 2);
+            var prefix = ext == ".png" ? output[..^4] : output;
+            targets.Add(("banded", prefix + "-banded.png"));
+            targets.Add(("full", prefix + "-full.png"));
+        }
+        else
+        {
+            if (!string.Equals(Path.GetExtension(output), ".png", StringComparison.OrdinalIgnoreCase))
+                throw new CommandException("INVALID_INPUT", "table-shot 单布局输出文件扩展名必须为 .png。", 2);
+            targets.Add((layoutRaw, output));
+        }
+
+        TableGridModel model;
+        string sourceLabel;
+        if (useClipboard)
+        {
+            sourceLabel = "clipboard";
+            var snapshot = ClipboardTableReader.ReadSnapshotSta();
+            TableGridModel? parsed = null;
+            if (!string.IsNullOrWhiteSpace(snapshot.Html) && snapshot.Html.Contains("<table", StringComparison.OrdinalIgnoreCase))
+                parsed = TableGridParser.ParseHtmlTables(TableGridParser.ExtractHtmlFragment(snapshot.Html));
+            parsed ??= TableGridParser.ParseText(snapshot.UnicodeText);
+            model = parsed ?? throw new CommandException("INVALID_INPUT", "剪贴板里没有识别到表格。支持：网页/文档里复制的表格（HTML）、Markdown 表格、Excel 或飞书单元格区域复制的制表符文本、CSV 文本。", 2);
+        }
+        else
+        {
+            string fullInput;
+            try { fullInput = Path.GetFullPath(inputPath!); }
+            catch (Exception ex) { throw new CommandException("INVALID_INPUT", $"输入路径无效：{ex.Message}", 2); }
+            if (!File.Exists(fullInput))
+                throw new CommandException("NOT_FOUND", $"找不到输入文件：{fullInput}", 4);
+            byte[] data;
+            try { data = File.ReadAllBytes(fullInput); }
+            catch (Exception ex) { throw new CommandException("NOT_FOUND", $"找不到输入文件或无法读取：{fullInput}（{ex.Message}）", 4); }
+            string text;
+            try { text = new UTF8Encoding(false, true).GetString(data); }
+            catch (DecoderFallbackException) { throw new CommandException("INVALID_INPUT", $"输入文件不是 UTF-8 文本：{fullInput}", 2); }
+            var parsed = TableGridParser.ParseText(text);
+            model = parsed ?? throw new CommandException("INVALID_INPUT", "文件里没有识别到表格（--input 仅支持 Markdown 管道表格、TSV、CSV）。", 2);
+            sourceLabel = fullInput;
+        }
+
+        var plans = targets.Select(t => TableSnapshotRenderer.MakePlan(model, t.Layout, bandWidth)).ToList();
+        if (options.Flags.Contains("--dry-run"))
+        {
+            var dryItems = targets.Select((t, idx) => new TableShotOutputDto
+            {
+                Layout = t.Layout,
+                BandCount = plans[idx].BandCount,
+                Path = t.Path
+            }).ToList();
+            return Success("table-shot", new
+            {
+                dryRun = true,
+                layout = layoutRaw,
+                bandWidth,
+                rowCount = model.RowCount,
+                columnCount = model.ColumnCount,
+                source = sourceLabel,
+                outputs = dryItems
+            });
+        }
+
+        foreach (var (_, path) in targets)
+            if (!overwrite && File.Exists(path))
+                throw new OutputExistsException($"输出文件已存在：{path}（如需替换请加 --overwrite）");
+
+        var written = new List<TableShotOutputDto>();
+        for (var idx = 0; idx < targets.Count; idx++)
+        {
+            var (layout, path) = targets[idx];
+            try
+            {
+                using var bitmap = TableSnapshotRenderer.RenderTable(model, layout, bandWidth, out var renderedBandCount, out _, out _);
+                var descriptor = ImageOutput.Save(bitmap, path, overwrite);
+                written.Add(new TableShotOutputDto
+                {
+                    Layout = layout,
+                    BandCount = renderedBandCount,
+                    Path = descriptor.Path,
+                    PixelWidth = descriptor.PixelWidth,
+                    PixelHeight = descriptor.PixelHeight,
+                    Bytes = descriptor.Bytes,
+                    Sha256 = descriptor.Sha256
+                });
+            }
+            catch (OutputExistsException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new CommandException("RENDER_FAILED", $"表格渲染或编码失败：{ex.Message}", 5);
+            }
+        }
+
+        return Success("table-shot", new
+        {
+            dryRun = false,
+            layout = layoutRaw,
+            bandWidth,
+            rowCount = model.RowCount,
+            columnCount = model.ColumnCount,
+            source = sourceLabel,
+            outputs = written
+        });
+    }
+
     private static void ValidateOutput(string path, bool overwrite)
     {
         if (Path.GetExtension(path).ToLowerInvariant() is not (".png" or ".jpg" or ".jpeg"))
@@ -417,8 +567,8 @@ public static class AgentCLI
     private static Options Parse(string[] args)
     {
         var result = new Options();
-        var valueOptions = new HashSet<string> { "--mode", "--output", "--window-id", "--display", "--rect", "--format", "--fps", "--max-width", "--duration", "--duration-minutes", "--audio", "--input", "--url", "--depth", "--transcript", "--acquire", "--playback-speed", "--max-source-minutes", "--root", "--port" };
-        var flags = new HashSet<string> { "--json", "--overwrite", "--dry-run", "--non-interactive", "--automatic", "--hide-cursor", "--help", "--version", "--wait" };
+        var valueOptions = new HashSet<string> { "--mode", "--output", "--window-id", "--display", "--rect", "--format", "--fps", "--max-width", "--duration", "--duration-minutes", "--audio", "--input", "--url", "--depth", "--transcript", "--acquire", "--playback-speed", "--max-source-minutes", "--root", "--port", "--layout", "--band-width" };
+        var flags = new HashSet<string> { "--json", "--overwrite", "--dry-run", "--non-interactive", "--automatic", "--hide-cursor", "--help", "--version", "--wait", "--clipboard" };
         for (var index = 0; index < args.Length; index++)
         {
             var token = args[index];
@@ -492,6 +642,7 @@ public static class AgentCLI
       snapflow capture --mode area [--rect x,y,width,height] --output <png|jpg> --json
       snapflow history --json
       snapflow ocr <image> --json
+      snapflow table-shot (--clipboard | --input <md|tsv|csv>) --output <out.png|前缀> [--layout banded|full|both] [--band-width 1160] [--dry-run] [--overwrite] --json
       snapflow scroll --rect x,y,width,height [--automatic] [--non-interactive] --output long.png --json
       snapflow record --display 0 --format mp4 [--audio none|system|microphone|mix] --duration 10 --output demo.mp4 --json
       snapflow record --rect x,y,width,height --format gif --fps 12 --max-width 960 --duration 5 --output demo.gif --json

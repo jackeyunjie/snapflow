@@ -4,9 +4,9 @@ using System.Text.Json;
 
 namespace SnapFlow.Windows;
 
-public sealed record HotkeySettings(uint CaptureModifiers, int CaptureKey, uint RecordModifiers, int RecordKey)
+public sealed record HotkeySettings(uint CaptureModifiers, int CaptureKey, uint RecordModifiers, int RecordKey, uint TableModifiers = 0x0002 | 0x0001, int TableKey = (int)Keys.T)
 {
-    public static HotkeySettings Default => new(0x0002 | 0x0001, (int)Keys.S, 0x0002 | 0x0001, (int)Keys.R);
+    public static HotkeySettings Default => new(0x0002 | 0x0001, (int)Keys.S, 0x0002 | 0x0001, (int)Keys.R, 0x0002 | 0x0001, (int)Keys.T);
 }
 
 public sealed class CaptureModeEventArgs : EventArgs
@@ -23,6 +23,7 @@ public sealed class HotkeyService : NativeWindow, IDisposable
     private bool disposed;
 
     public event EventHandler<CaptureModeEventArgs>? CaptureRequested;
+    public event EventHandler? TableShotRequested;
     public HotkeySettings Settings { get; private set; } = HotkeySettings.Default;
 
     public void Start(Form owner)
@@ -53,8 +54,10 @@ public sealed class HotkeyService : NativeWindow, IDisposable
 
     private void RegisterAll()
     {
-        if (!RegisterHotKey(Handle, 1, Settings.CaptureModifiers | NoRepeat, (uint)Settings.CaptureKey) ||
-            !RegisterHotKey(Handle, 2, Settings.RecordModifiers | NoRepeat, (uint)Settings.RecordKey))
+        var ok1 = RegisterHotKey(Handle, 1, Settings.CaptureModifiers | NoRepeat, (uint)Settings.CaptureKey);
+        var ok2 = RegisterHotKey(Handle, 2, Settings.RecordModifiers | NoRepeat, (uint)Settings.RecordKey);
+        var ok3 = RegisterHotKey(Handle, 3, Settings.TableModifiers | NoRepeat, (uint)Settings.TableKey);
+        if (!ok1 || !ok2 || !ok3)
         {
             UnregisterAll();
             throw new InvalidOperationException("快捷键已被其他程序占用，请在“快捷键设置”中更换。");
@@ -66,23 +69,34 @@ public sealed class HotkeyService : NativeWindow, IDisposable
         if (Handle == IntPtr.Zero) return;
         UnregisterHotKey(Handle, 1);
         UnregisterHotKey(Handle, 2);
+        UnregisterHotKey(Handle, 3);
     }
 
     private static void Validate(HotkeySettings settings)
     {
-        if (settings.CaptureModifiers == 0 || settings.RecordModifiers == 0 ||
-            settings.CaptureKey <= 0 || settings.RecordKey <= 0)
-            throw new ArgumentException("截图和录屏快捷键都必须包含修饰键与一个普通按键。");
-        if (settings.CaptureModifiers == settings.RecordModifiers && settings.CaptureKey == settings.RecordKey)
-            throw new ArgumentException("截图和录屏快捷键不能相同。");
+        if (settings.CaptureModifiers == 0 || settings.RecordModifiers == 0 || settings.TableModifiers == 0 ||
+            settings.CaptureKey <= 0 || settings.RecordKey <= 0 || settings.TableKey <= 0)
+            throw new ArgumentException("截图、录屏和剪贴板表格快捷键都必须包含修饰键与一个普通按键。");
+        if ((settings.CaptureModifiers == settings.RecordModifiers && settings.CaptureKey == settings.RecordKey) ||
+            (settings.CaptureModifiers == settings.TableModifiers && settings.CaptureKey == settings.TableKey) ||
+            (settings.RecordModifiers == settings.TableModifiers && settings.RecordKey == settings.TableKey))
+            throw new ArgumentException("截图、录屏和剪贴板表格快捷键两两不能相同。");
     }
 
     protected override void WndProc(ref Message message)
     {
         if (message.Msg == WmHotkey && owner is not null && !owner.IsDisposed)
         {
-            var mode = message.WParam.ToInt32() == 1 ? CaptureMode.Screenshot : CaptureMode.Mp4;
-            owner.BeginInvoke(() => CaptureRequested?.Invoke(this, new CaptureModeEventArgs(mode)));
+            var id = message.WParam.ToInt32();
+            if (id is 1 or 2)
+            {
+                var mode = id == 1 ? CaptureMode.Screenshot : CaptureMode.Mp4;
+                owner.BeginInvoke(() => CaptureRequested?.Invoke(this, new CaptureModeEventArgs(mode)));
+            }
+            else if (id == 3)
+            {
+                owner.BeginInvoke(() => TableShotRequested?.Invoke(this, EventArgs.Empty));
+            }
         }
         base.WndProc(ref message);
     }
@@ -95,7 +109,10 @@ public sealed class HotkeyService : NativeWindow, IDisposable
         if (!File.Exists(SettingsPath)) return HotkeySettings.Default;
         try
         {
-            return JsonSerializer.Deserialize<HotkeySettings>(File.ReadAllText(SettingsPath)) ?? HotkeySettings.Default;
+            var loaded = JsonSerializer.Deserialize<HotkeySettings>(File.ReadAllText(SettingsPath)) ?? HotkeySettings.Default;
+            if (loaded.TableModifiers == 0 || loaded.TableKey == 0)
+                loaded = loaded with { TableModifiers = 0x0002 | 0x0001, TableKey = (int)Keys.T };
+            return loaded;
         }
         catch (Exception error) when (error is JsonException or IOException)
         {

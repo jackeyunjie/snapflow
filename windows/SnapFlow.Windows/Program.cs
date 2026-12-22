@@ -29,6 +29,9 @@ public sealed class MainForm : Form
         toolbar.Controls.Add(Button("全屏截图", async (_, _) => await CaptureImage(() => capture.CaptureFullscreen())));
         toolbar.Controls.Add(Button("窗口截图", CaptureWindow));
         toolbar.Controls.Add(Button("区域截图", CaptureArea));
+        toolbar.Controls.Add(Button("长截图", (_, _) => StartAreaCapture(CaptureMode.Scroll)));
+        toolbar.Controls.Add(Button("剪贴板表格出分带图", async (_, _) => await RunTableShot(false)));
+        toolbar.Controls.Add(Button("剪贴板表格出整宽图", async (_, _) => await RunTableShot(true)));
         toolbar.Controls.Add(Button("截图历史", OpenHistory));
         toolbar.Controls.Add(Button("快捷键设置", OpenHotkeySettings));
         var explanation = new Label
@@ -36,11 +39,12 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(24),
             Font = new Font("Microsoft YaHei UI", 13),
-            Text = "全屏、窗口和区域截图，支持文字、箭头、复制、PNG / JPEG 和本机 OCR。\n\n滚动截图支持实时预览；区域或全屏可录制 MP4 / GIF，MP4 默认 2 分钟，可配置分钟上限。\n\n全部保存在本机历史，不上传。"
+            Text = "全屏、窗口和区域截图，支持文字、箭头、复制、PNG / JPEG 和本机 OCR。\n\n长截图支持自动滚动与手动滚轮双模式实时切换；剪贴板表格一键出分带图 / 整宽图（默认快捷键 Ctrl+Alt+T）；区域或全屏可录制 MP4 / GIF。\n\n全部保存在本机历史，不上传。"
         };
         Controls.Add(explanation);
         Controls.Add(toolbar);
         hotkeys.CaptureRequested += (_, eventArgs) => StartAreaCapture(eventArgs.Mode);
+        hotkeys.TableShotRequested += async (_, _) => await RunTableShot(false);
         try { hotkeys.Start(this); }
         catch (Exception error) { MessageBox.Show(this, error.Message, "快捷键不可用", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
@@ -99,19 +103,49 @@ public sealed class MainForm : Form
         try
         {
             using var controller = new ScrollCaptureController();
-            using var result = await controller.CaptureAsync(region, automatic: false, interactive: true);
+            using var result = await controller.CaptureAsync(region, automatic: true, interactive: true);
             if (result is null) return;
             var descriptor = history.Save(result.Image);
-            new AnnotationEditorForm(new Bitmap(result.Image), descriptor.Path).Show(this);
+            new ScrollResultForm(descriptor, result.FrameCount, result.Duration).Show(this);
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, error.Message, "滚动截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, error.Message, "长截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
             Show();
         }
+    }
+
+    private Task RunTableShot(bool full)
+    {
+        try
+        {
+            var snapshot = ClipboardTableReader.ReadSnapshotSta();
+            TableGridModel? model = null;
+            if (!string.IsNullOrWhiteSpace(snapshot.Html) && snapshot.Html.Contains("<table", StringComparison.OrdinalIgnoreCase))
+                model = TableGridParser.ParseHtmlTables(TableGridParser.ExtractHtmlFragment(snapshot.Html));
+            model ??= TableGridParser.ParseText(snapshot.UnicodeText);
+
+            if (model is null)
+            {
+                var message = snapshot.HasImage
+                    ? "剪贴板里当前是图片而非表格。本功能只处理表格且未改动剪贴板；如需处理图片可在截图后使用编辑器或粘贴到支持图片的应用。"
+                    : "剪贴板里没有识别到表格（支持网页 HTML 表格、Markdown、TSV、CSV 文本），未改动剪贴板。";
+                MessageBox.Show(this, message, "剪贴板表格出图", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return Task.CompletedTask;
+            }
+
+            using var bitmap = TableSnapshotRenderer.RenderTable(model, full ? "full" : "banded", TableSnapshotRenderer.DefaultBandWidth, out var bandCount, out _, out _);
+            var descriptor = history.Save(bitmap);
+            new TableResultForm(descriptor, full ? "整宽表" : $"分带图（{bandCount} 带）").Show(this);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "剪贴板表格出图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        return Task.CompletedTask;
     }
 
     private async Task StartRecording(Rectangle region, CaptureMode mode, RecordingAudioMode audioMode, int durationSeconds)
@@ -232,6 +266,166 @@ public sealed class MainForm : Form
     {
         hotkeys.Dispose();
         base.OnFormClosed(e);
+    }
+}
+
+public sealed class ScrollResultForm : Form
+{
+    private readonly Bitmap ownedBitmap;
+    private readonly ImageDescriptor descriptor;
+    private readonly Label status = new() { Dock = DockStyle.Bottom, Height = 34, Padding = new Padding(10, 8, 0, 0), Text = "长图已保存到本机截图历史。" };
+
+    public ScrollResultForm(ImageDescriptor descriptor, int frameCount, double duration)
+    {
+        this.descriptor = descriptor;
+        using (var source = Image.FromFile(descriptor.Path))
+            ownedBitmap = new Bitmap(source);
+
+        Text = "长截图完成";
+        StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size(680, 260);
+        MinimumSize = new Size(640, 240);
+        TopMost = true;
+
+        var summary = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 68,
+            Padding = new Padding(14, 12, 10, 4),
+            Text = $"长截图完成 · {descriptor.PixelWidth}×{descriptor.PixelHeight} 像素 · 拼接 {frameCount} 屏 · 用时 {duration:F1} 秒\n已保存：{descriptor.Path}"
+        };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 4, 10, 8), WrapContents = true };
+        buttons.Controls.Add(MakeButton("复制图片", CopyImage));
+        buttons.Controls.Add(MakeButton("另存为", SaveAs));
+        buttons.Controls.Add(MakeButton("打开所在目录", OpenDirectory));
+        buttons.Controls.Add(MakeButton("关闭", (_, _) => Close()));
+
+        Controls.Add(status);
+        Controls.Add(buttons);
+        Controls.Add(summary);
+    }
+
+    private static Button MakeButton(string title, EventHandler onClick)
+    {
+        var b = new Button { Text = title, AutoSize = true, Margin = new Padding(6), Padding = new Padding(10, 4, 10, 4) };
+        b.Click += onClick;
+        return b;
+    }
+
+    private void CopyImage(object? sender, EventArgs e)
+    {
+        try
+        {
+            ClipboardService.CopyImage(ownedBitmap);
+            status.Text = "已复制长图到剪贴板，可直接粘贴。";
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "复制图片失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void SaveAs(object? sender, EventArgs e)
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Filter = "PNG 图片|*.png",
+            FileName = Path.GetFileName(descriptor.Path),
+            AddExtension = true,
+            OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            ImageOutput.Save(ownedBitmap, dialog.FileName, overwrite: true);
+            status.Text = $"已另存到：{dialog.FileName}";
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "另存失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private void OpenDirectory(object? sender, EventArgs e)
+    {
+        try
+        {
+            new MediaHistory().OpenContainingDirectory(descriptor.Path);
+        }
+        catch (Exception error)
+        {
+            MessageBox.Show(this, error.Message, "打开目录失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ownedBitmap.Dispose();
+        base.Dispose(disposing);
+    }
+}
+
+public sealed class TableResultForm : Form
+{
+    private readonly Bitmap ownedBitmap;
+    private readonly ImageDescriptor descriptor;
+    private readonly Label status = new() { Dock = DockStyle.Bottom, Height = 34, Padding = new Padding(10, 8, 0, 0), Text = "表格图片已保存到本机截图历史，剪贴板内容未改动。" };
+
+    public TableResultForm(ImageDescriptor descriptor, string layoutLabel)
+    {
+        this.descriptor = descriptor;
+        using (var source = Image.FromFile(descriptor.Path))
+            ownedBitmap = new Bitmap(source);
+
+        Text = "剪贴板表格出图完成";
+        StartPosition = FormStartPosition.CenterScreen;
+        Size = new Size(680, 260);
+        MinimumSize = new Size(640, 240);
+        TopMost = true;
+
+        var summary = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 68,
+            Padding = new Padding(14, 12, 10, 4),
+            Text = $"{layoutLabel} · {descriptor.PixelWidth}×{descriptor.PixelHeight} 像素\n已保存：{descriptor.Path}"
+        };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10, 4, 10, 8), WrapContents = true };
+        buttons.Controls.Add(MakeButton("复制图片", (_, _) =>
+        {
+            try { ClipboardService.CopyImage(ownedBitmap); status.Text = "已复制图片到剪贴板（原表格剪贴板仅在主动点击复制后才会替换）。"; }
+            catch (Exception error) { MessageBox.Show(this, error.Message, "复制失败"); }
+        }));
+        buttons.Controls.Add(MakeButton("另存为", (_, _) =>
+        {
+            using var dialog = new SaveFileDialog { Filter = "PNG 图片|*.png", FileName = Path.GetFileName(descriptor.Path), AddExtension = true, OverwritePrompt = true };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try { ImageOutput.Save(ownedBitmap, dialog.FileName, overwrite: true); status.Text = $"已另存到：{dialog.FileName}"; }
+            catch (Exception error) { MessageBox.Show(this, error.Message, "另存失败"); }
+        }));
+        buttons.Controls.Add(MakeButton("打开所在目录", (_, _) =>
+        {
+            try { new MediaHistory().OpenContainingDirectory(descriptor.Path); }
+            catch (Exception error) { MessageBox.Show(this, error.Message, "打开目录失败"); }
+        }));
+        buttons.Controls.Add(MakeButton("关闭", (_, _) => Close()));
+
+        Controls.Add(status);
+        Controls.Add(buttons);
+        Controls.Add(summary);
+    }
+
+    private static Button MakeButton(string title, EventHandler onClick)
+    {
+        var b = new Button { Text = title, AutoSize = true, Margin = new Padding(6), Padding = new Padding(10, 4, 10, 4) };
+        b.Click += onClick;
+        return b;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) ownedBitmap.Dispose();
+        base.Dispose(disposing);
     }
 }
 

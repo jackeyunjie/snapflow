@@ -61,6 +61,10 @@
     <Compile Include="ScreenRecorder.cs" Link="ScreenRecorder.cs" />
     <Compile Include="WindowsGraphicsCaptureSource.cs" Link="WindowsGraphicsCaptureSource.cs" />
     <Compile Include="ScrollCaptureController.cs" Link="ScrollCaptureController.cs" />
+    <Compile Include="ScrollCaptureHudForm.cs" Link="ScrollCaptureHudForm.cs" />
+    <Compile Include="ScrollStepPlanner.cs" Link="ScrollStepPlanner.cs" />
+    <Compile Include="TableGridParser.cs" Link="TableGridParser.cs" />
+    <Compile Include="TableSnapshotRenderer.cs" Link="TableSnapshotRenderer.cs" />
     <Compile Include="ScrollStitcher.cs" Link="ScrollStitcher.cs" />
     <Compile Include="WindowsInputService.cs" Link="WindowsInputService.cs" />
     <Compile Include="RegionSelectionForm.cs" Link="RegionSelectionForm.cs" />

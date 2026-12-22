@@ -41,6 +41,39 @@ public sealed class WindowsInputService : IDisposable
             throw new InvalidOperationException("自动滚动发送失败，请改用手动滚动或“下一屏”。");
     }
 
+    public void MoveCursorToRegionCenter(Rectangle captureRegion)
+    {
+        SetCursorPos(captureRegion.X + captureRegion.Width / 2, captureRegion.Y + captureRegion.Height / 2);
+    }
+
+    public async Task<int> SendWheelDetentsAsync(Rectangle captureRegion, int signedDetents, Func<bool>? shouldContinue = null, bool repositionCursor = true)
+    {
+        if (signedDetents == 0) return 0;
+        region = captureRegion;
+        if (repositionCursor && (shouldContinue is null || shouldContinue()))
+            SetCursorPos(captureRegion.X + captureRegion.Width / 2, captureRegion.Y + captureRegion.Height / 2);
+
+        var direction = signedDetents > 0 ? 1 : -1;
+        var remaining = Math.Abs(signedDetents);
+        var sentDetents = 0;
+        while (remaining > 0)
+        {
+            if (shouldContinue is not null && !shouldContinue()) break;
+            var chunk = Math.Min(3, remaining);
+            var delta = direction * -120 * chunk;
+            var inputs = new[]
+            {
+                new Input { Type = InputMouse, Data = new MouseInput { Delta = delta, Flags = MouseeventfWheel } }
+            };
+            if (SendInput(1, inputs, Marshal.SizeOf<Input>()) != 1)
+                throw new InvalidOperationException("滚轮发送失败（可能被目标窗口权限隔离拦截），请切换手动滚动或以管理员身份运行。");
+            sentDetents += chunk;
+            remaining -= chunk;
+            if (remaining > 0) await Task.Delay(20);
+        }
+        return sentDetents;
+    }
+
     private IntPtr Hook(int code, IntPtr wParam, IntPtr lParam)
     {
         if (code >= 0 && wParam.ToInt32() == WmMouseWheel)
