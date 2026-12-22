@@ -1,0 +1,42 @@
+SnapFlow Source-Available & Beta License Agreement (Version 1.0)
+
+Copyright (c) 2026 jackeyunjie (潘一). All rights reserved.
+
+1. 适用范围
+本许可证适用于本代码仓库中发布的源代码、资源文件与官方内测安装包（合称「本软件」），但不适用于单独标记为 Pro、商业版或附带独立最终用户许可协议（EULA）的版本；Pro 省心版的付费授权以对应 EULA 为准。
+
+2. 授予你的免费权利（内测与个人使用）
+在遵守本许可证全部条款的前提下，版权方授予你一项非独占的、不可转让的、免费的普通许可，你可以：
+  (a) 免费下载、安装并在你的计算机上使用官方发布的内测版二进制程序，用于个人或团队内部办公与效率用途；
+  (b) 为评估安全性、隐私保护、学习技术原理或开发兼容性插件之目的，查看、阅读本仓库公开的源代码；
+  (c) 通过官方 GitHub 平台的 Fork 与 Pull Request 功能向本仓库提交改进建议与代码贡献。凡向本仓库提交的代码贡献，即表示你同意版权方有权将该贡献纳入本软件及其商业版本（含 Pro 版）中分发与授权，且不因此产生稿费或分成义务。
+
+3. 明确保留与限制（未经版权方事先书面许可，你不得）
+  (a) 将本软件的安装包、修改后的二进制程序或编译产物以收费、付费会员、捆绑销售、广告变现或其他任何商业方式向第三方再分发、转售或提供下载（非盈利性质的纯个人分享也请引导至官方仓库或官网链接，不要二次打包改签名冒充官方版本）；
+  (b) 删除、篡改本软件中的版权标识、许可声明、品牌名称或图标后对外发布衍生版本；
+  (c) 将本仓库源代码用于训练或构建与 SnapFlow 构成直接商业竞争的收费截图/表格导出产品并对外分发；
+  (d) 对本软件的 Pro 付费授权验证机制进行规避、伪造授权文件、生成或传播非法激活码。
+
+4. 关于「源码公开可见」的说明
+本许可证属于「源码公开可见（Source-Available）」的专有许可，不是 OSI 认可的开源许可证。仓库公开可见不代表放弃版权，也不授予默示的商业再许可权。
+
+5. 商标与品牌
+「SnapFlow」「瞬图」及相关图标、品牌标识的权利归版权方所有。本许可证不授予将相同或近似名称/图标用于对外发布衍生产品的权利。
+
+6. 隐私与数据处理
+本软件截图、OCR、表格快照与录屏默认在用户本机处理；具体联网行为以软件内说明与官方文档为准。
+
+7. 按现状提供与责任限制
+本内测软件按「现状（AS IS）」提供，不附带任何明示或默示的适销性、特定用途适用性或不间断无错误保证。在适用法律允许的最大范围内，版权方不对因使用或无法使用本内测软件产生的间接、附带、特殊或后果性损失承担责任。付费 Pro 版本的售后与退款承诺以 Pro EULA 及官方销售页公示为准。
+
+8. 终止
+你若违反本许可证任何条款，本许可证授予你的权利立即自动终止；本条款不影响版权方追究违约或侵权责任的权利。
+
+---
+
+English Summary (Non-binding convenience summary; Chinese text above prevails)
+
+SnapFlow is source-available software, NOT open-source software under an OSI license. Copyright is retained by the author.
+You MAY: (1) download and use official beta builds free of charge for personal or internal team use; (2) read and inspect the public source code for learning, privacy audit, or interoperability; (3) fork on GitHub and submit Pull Requests back to this repository.
+You MAY NOT (without prior written permission): redistribute or resell this software or modified builds commercially, pass off repackaged builds as official, use the source to build and commercially distribute a directly competing paid screenshot/table-export product, or bypass/forge Pro license authorization.
+This software is provided "AS IS" without warranty. Terms for paid Pro editions are governed by their separate EULA.
