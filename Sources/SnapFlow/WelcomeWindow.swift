@@ -35,14 +35,11 @@ private struct WelcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18)
-                        .fill(LinearGradient(colors: [.blue, .purple], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 64, height: 64)
-                    Image(systemName: "camera.viewfinder")
-                        .font(.system(size: 32, weight: .medium))
-                        .foregroundStyle(.white)
-                }
+                Image(nsImage: NSApp.applicationIconImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 64, height: 64)
+                    .shadow(color: .black.opacity(0.18), radius: 4, y: 2)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("瞬图 SnapFlow")
                         .font(.system(size: 28, weight: .bold))
@@ -53,7 +50,7 @@ private struct WelcomeView: View {
             }
 
             VStack(spacing: 12) {
-                featureRow("1", "截取", "区域、全屏或窗口，鼠标在哪台显示器就在哪台截取", shortcut: "⌃⌥1")
+                featureRow("1", "截取", "区域、全屏或窗口；框选后点下方 ✓ 完成或按 Enter", shortcut: "⌃⌥1")
                 featureRow("2", "处理", "箭头、文字、序号、马赛克、留白、阴影和本机 OCR", shortcut: "")
                 featureRow("3", "分享", "右下角悬浮卡直接复制、拖出、另存或钉图", shortcut: "")
             }

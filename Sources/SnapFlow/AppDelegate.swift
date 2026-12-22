@@ -14,13 +14,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var pins: [PinWindowController] = []
     private var recording: RecordingWindowController?
     private var scrolling: ScrollCaptureController?
+    private var dockIconMenuItem: NSMenuItem?
+    private let dockIconDefaultsKey = "snapflow.showDockIcon"
+
+    private var isDiagnosticLaunch: Bool {
+        CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") && $0 != "--welcome" }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        configureMainMenu()
         configureCapture()
         configureMenuBar()
-        registerHotKeys()
-        let diagnostic = CommandLine.arguments.dropFirst().contains { $0.hasPrefix("--") && $0 != "--welcome" }
-        if !diagnostic || CommandLine.arguments.contains("--welcome") {
+        applyDockIconPreference()
+        if !isDiagnosticLaunch {
+            registerHotKeys()
+        }
+        if !isDiagnosticLaunch || CommandLine.arguments.contains("--welcome") {
             showWelcome()
         }
     }
@@ -114,10 +123,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("使用示例图", action: #selector(openSampleAction), key: ""))
         menu.addItem(.separator())
         menu.addItem(menuItem("使用指南", action: #selector(showWelcomeAction), key: ""))
+        let dockItem = menuItem("在程序坞显示图标", action: #selector(toggleDockIcon), key: "")
+        dockItem.keyEquivalent = ""
+        dockItem.state = (UserDefaults.standard.object(forKey: dockIconDefaultsKey) as? Bool ?? true) ? .on : .off
+        menu.addItem(dockItem)
+        dockIconMenuItem = dockItem
         menu.addItem(menuItem("屏幕录制权限设置…", action: #selector(openCaptureSettings), key: ""))
         menu.addItem(.separator())
         menu.addItem(menuItem("退出瞬图", action: #selector(quit), key: "q"))
         statusItem.menu = menu
+    }
+
+    private func configureMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu(title: "瞬图 SnapFlow")
+        appMenuItem.submenu = appMenu
+        let aboutItem = NSMenuItem(title: "关于瞬图 SnapFlow", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        aboutItem.target = NSApp
+        appMenu.addItem(aboutItem)
+        appMenu.addItem(.separator())
+        let hideItem = NSMenuItem(title: "隐藏瞬图", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        hideItem.target = NSApp
+        appMenu.addItem(hideItem)
+        appMenu.addItem(.separator())
+        let quitItem = NSMenuItem(title: "退出瞬图", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quitItem.target = NSApp
+        appMenu.addItem(quitItem)
+
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "编辑")
+        editMenuItem.submenu = editMenu
+        editMenu.addItem(editItem("撤销", selector: "undo:", key: "z", modifiers: [.command]))
+        editMenu.addItem(editItem("重做", selector: "redo:", key: "z", modifiers: [.command, .shift]))
+        editMenu.addItem(.separator())
+        editMenu.addItem(editItem("剪切", selector: "cut:", key: "x", modifiers: [.command]))
+        editMenu.addItem(editItem("拷贝", selector: "copy:", key: "c", modifiers: [.command]))
+        editMenu.addItem(editItem("粘贴", selector: "paste:", key: "v", modifiers: [.command]))
+        editMenu.addItem(editItem("全选", selector: "selectAll:", key: "a", modifiers: [.command]))
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    private func editItem(_ title: String, selector: String, key: String, modifiers: NSEvent.ModifierFlags) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: NSSelectorFromString(selector), keyEquivalent: key)
+        item.keyEquivalentModifierMask = modifiers
+        return item
+    }
+
+    @objc private func toggleDockIcon() {
+        let current = UserDefaults.standard.object(forKey: dockIconDefaultsKey) as? Bool ?? true
+        UserDefaults.standard.set(!current, forKey: dockIconDefaultsKey)
+        applyDockIconPreference()
+    }
+
+    private func applyDockIconPreference() {
+        let showDockIcon = UserDefaults.standard.object(forKey: dockIconDefaultsKey) as? Bool ?? true
+        let interactiveCapture = CommandLine.arguments.contains("--capture-area") || CommandLine.arguments.contains("--capture-window")
+        if isDiagnosticLaunch && !interactiveCapture {
+            NSApp.setActivationPolicy(.accessory)
+        } else {
+            NSApp.setActivationPolicy(showDockIcon ? .regular : .accessory)
+        }
+        dockIconMenuItem?.state = showDockIcon ? .on : .off
     }
 
     private func menuItem(_ title: String, action: Selector, key: String) -> NSMenuItem {
@@ -203,7 +274,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showWelcomeAction() { showWelcome() }
 
     private func showWelcome() {
-        welcome = WelcomeWindowController(
+        if let welcome {
+            welcome.present()
+            return
+        }
+        let controller = WelcomeWindowController(
             onCapture: { [weak self] in
                 self?.welcome?.close()
                 self?.captureArea()
@@ -217,7 +292,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.showHistory()
             }
         )
-        welcome?.present()
+        welcome = controller
+        controller.present()
     }
 
     @objc private func openClipboard() {

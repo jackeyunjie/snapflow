@@ -8,7 +8,10 @@ if AgentCLI.handles(CommandLine.arguments) {
 }
 
 let application = NSApplication.shared
-application.setActivationPolicy(.accessory)
+let launchArgs = CommandLine.arguments.dropFirst()
+let interactiveCaptureDiagnostic = launchArgs.contains("--capture-area") || launchArgs.contains("--capture-window")
+let isDiagnosticLaunch = !interactiveCaptureDiagnostic && launchArgs.contains { $0.hasPrefix("--") && $0 != "--welcome" }
+application.setActivationPolicy(isDiagnosticLaunch ? .accessory : .regular)
 let appDelegate = MainActor.assumeIsolated { AppDelegate() }
 application.delegate = appDelegate
 

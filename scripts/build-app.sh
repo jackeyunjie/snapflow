@@ -21,5 +21,5 @@ if [[ -d "$RESOURCE_BUNDLE" ]]; then
   cp -R "$RESOURCE_BUNDLE" "$APP/Contents/Resources/"
 fi
 printf 'APPL????' > "$APP/Contents/PkgInfo"
-codesign --force --deep --sign - "$APP" >/dev/null
+codesign --force --deep --sign "${SNAPFLOW_SIGN_IDENTITY:--}" "$APP" >/dev/null
 printf '%s\n' "$APP"
