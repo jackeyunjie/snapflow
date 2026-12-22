@@ -6,6 +6,7 @@ final class CaptureService: NSObject {
     var onCapture: ((CaptureResult) -> Void)?
     var onFailure: ((Error) -> Void)?
     var onCancel: (() -> Void)?
+    var onScrollCapture: ((CGRect, UInt32) -> Void)?
 
     var allowsPermissionPrompt = true
 
@@ -32,14 +33,29 @@ final class CaptureService: NSObject {
         }
     }
 
-    func captureArea() {
-        let token = begin { [weak self] in self?.captureArea() }
+    func captureArea(preferScrollCapture: Bool = false) {
+        let token = begin { [weak self] in self?.captureArea(preferScrollCapture: preferScrollCapture) }
         Task { @MainActor in
             do {
                 let screen = try currentScreen()
                 let background = try await captureDisplay(screen: screen)
                 guard token == generation else { return }
-                let window = AreaSelectionWindow(screen: screen, image: background) { [weak self] selection in
+                let window = AreaSelectionWindow(
+                    screen: screen,
+                    image: background,
+                    preferScrollCapture: preferScrollCapture,
+                    onScrollCapture: { [weak self] rect in
+                        guard let self else { return }
+                        self.selectionWindow = nil
+                        guard token == self.generation else { return }
+                        let screenID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+                        if let callback = self.onScrollCapture, let screenID {
+                            callback(rect, screenID)
+                        } else if let screenID {
+                            self.captureArea(rect: rect, displayID: screenID)
+                        }
+                    }
+                ) { [weak self] selection in
                     guard let self, token == self.generation else { return }
                     self.selectionWindow = nil
                     if let selection {
@@ -65,38 +81,68 @@ final class CaptureService: NSObject {
         Task { @MainActor in
             do {
                 let screen = try currentScreen(displayID: displayID)
-                let background = try await captureDisplay(screen: screen)
+                let resolvedDisplayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? displayID
+                let image = try await captureRegion(rect: rect, displayID: displayID)
                 guard token == generation else { return }
-                let bounds = CGRect(origin: .zero, size: screen.frame.size)
-                let requested = rect.standardized
-                guard requested.width >= 1, requested.height >= 1, bounds.contains(requested) else {
-                    throw CaptureError.invalidSelection
-                }
-                let scaleX = background.size.width / screen.frame.width
-                let scaleY = background.size.height / screen.frame.height
-                let crop = CGRect(
-                    x: (requested.minX * scaleX).rounded(.down),
-                    y: (requested.minY * scaleY).rounded(.down),
-                    width: (requested.width * scaleX).rounded(),
-                    height: (requested.height * scaleY).rounded()
-                ).integral
-                guard let source = background.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                    throw CaptureError.invalidSelection
-                }
-                let bounded = crop.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
-                guard !bounded.isEmpty, bounded.width >= 1, bounded.height >= 1,
-                      let cropped = source.cropping(to: bounded) else {
-                    throw CaptureError.invalidSelection
-                }
                 onCapture?(CaptureResult(
-                    image: NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height)),
-                    source: .area, region: requested, displayID: displayID
+                    image: image, source: .area, region: rect.standardized, displayID: resolvedDisplayID
                 ))
             } catch {
                 guard token == generation else { return }
                 onFailure?(mapped(error))
             }
         }
+    }
+
+    func captureRegion(rect: CGRect, displayID: UInt32? = nil) async throws -> NSImage {
+        let screen = try currentScreen(displayID: displayID)
+        let bounds = CGRect(origin: .zero, size: screen.frame.size)
+        let requested = rect.standardized
+        guard requested.width >= 1, requested.height >= 1, bounds.contains(requested) else {
+            throw CaptureError.invalidSelection
+        }
+        let content = try await shareableContent()
+        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
+              let display = content.displays.first(where: { $0.displayID == number }) else {
+            throw CaptureError.displayUnavailable
+        }
+        let ownBundle = Bundle.main.bundleIdentifier
+        let ownProcess = ProcessInfo.processInfo.processIdentifier
+        let excluded = content.windows.filter {
+            $0.owningApplication?.processID == ownProcess ||
+            ($0.owningApplication?.bundleIdentifier != nil && $0.owningApplication?.bundleIdentifier == ownBundle)
+        }
+        let filter = SCContentFilter(display: display, excludingWindows: excluded)
+        let scale = screen.backingScaleFactor
+        let expectedW = max(1, Int((requested.width * scale).rounded()))
+        let expectedH = max(1, Int((requested.height * scale).rounded()))
+        let directConfig = configuration(scale: scale)
+        directConfig.sourceRect = requested
+        directConfig.width = expectedW
+        directConfig.height = expectedH
+        if let direct = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: directConfig),
+           abs(direct.width - expectedW) <= 2, abs(direct.height - expectedH) <= 2 {
+            return Self.normalized(direct)
+        }
+
+        let background = try await captureDisplay(screen: screen, content: content)
+        guard let source = background.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+            throw CaptureError.invalidSelection
+        }
+        let scaleX = background.size.width / screen.frame.width
+        let scaleY = background.size.height / screen.frame.height
+        let crop = CGRect(
+            x: (requested.minX * scaleX).rounded(.down),
+            y: (requested.minY * scaleY).rounded(.down),
+            width: (requested.width * scaleX).rounded(),
+            height: (requested.height * scaleY).rounded()
+        ).integral
+        let bounded = crop.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        guard !bounded.isEmpty, bounded.width >= 1, bounded.height >= 1,
+              let cropped = source.cropping(to: bounded) else {
+            throw CaptureError.invalidSelection
+        }
+        return NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
     }
 
     func captureWindow() {

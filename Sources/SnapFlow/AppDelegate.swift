@@ -39,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, openFile filename: String) -> Bool {
+        guard !isDiagnosticLaunch else { return false }
         open(url: URL(fileURLWithPath: filename))
         return true
     }
@@ -100,6 +101,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         captureService.onFailure = { [weak self] in self?.showError($0) }
+        captureService.onScrollCapture = { [weak self] rect, displayID in
+            self?.startScrolling(region: rect, displayID: displayID)
+        }
         quickAccess.onEdit = { [weak self] in self?.openEditor(item: $0) }
         quickAccess.onPin = { [weak self] in self?.pin(item: $0) }
     }
@@ -257,19 +261,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func startScrolling(region: CGRect? = nil, displayID: UInt32? = nil) {
         quickAccess.close()
-        guard scrolling == nil else { return }
+        if scrolling != nil {
+            return
+        }
         let controller = ScrollCaptureController()
         controller.onComplete = { [weak self] image in
             guard let self else { return }
             self.scrolling = nil
             do {
                 let item = try CaptureStore.shared.save(image: image, source: .scrolling)
-                self.openEditor(item: item)
+                self.quickAccess.show(item: item)
             } catch {
                 self.showError(error)
             }
         }
         controller.onCancel = { [weak self] in self?.scrolling = nil }
+        controller.onFailure = { [weak self] error in
+            guard let self else { return }
+            self.scrolling = nil
+            self.showError(error)
+        }
         scrolling = controller
         controller.begin(region: region, displayID: displayID)
     }

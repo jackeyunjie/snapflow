@@ -2,30 +2,42 @@
 
 一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。
 
-当前公开试用版为 **`v0.3.0-beta.5` 内测版**（Pre-release），不是完整功能平替。代码仓库公开，提供 Mac beta DMG；Apple Developer ID 正式签名和公证仍待补齐。
+当前公开试用版为 **`v0.3.0-beta.6` 内测版**（Pre-release），不是完整功能平替。代码仓库公开，提供 Mac beta DMG；Apple Developer ID 正式签名和公证仍待补齐。
 
 `0.3.0-beta.5` 在 `0.3.0-beta.4` 基础上新增「剪贴板表格一键出分带图」：不改写剪贴板、不依赖屏幕录制权限，按 `⌃⌥5` 即可把剪贴板表格渲染为分带可读图，并提供 `table-shot` Agent CLI 子命令。`0.3.0-beta.4` 包含飞书风格框选标注工具条（✓ 鼠标确认）、新设计的应用图标与可切换的 Dock 图标、小图 OCR 增强、多行字体编辑、有声/无声录屏、取消与再次录制、分钟窗口提前停止保留 partial、滚动截图、飞书公开多维表格结构化导出，并提供 Windows 原生里程碑源码。`0.3.0-beta.1` 开发分支的能力与证据作为历史记录保留。Windows 分支的真机结果仍以其自身验收记录为准。
+
+`0.3.0-beta.6`（build 9）复刻飞书式长截图：在 `⌃⌥1` 框选工具条直接点击「长截图」按钮（或按 `L`）进入长截图；悬浮控制条常驻「自动滚动 / 手动滚动」分段切换，**自动、手动两种模式随时一键互切且已拼内容保留**——自动模式向下自动滚拼、到底自动完成，手动模式由用户滚鼠标滚轮、程序自动识别拼接并在用户点「✓ 完成」（或按 Enter/Esc）时结束，均弹出 Quick Access 悬浮卡；菜单「滚动截图…」也只需框选一次，不再弹旧窗口重复框选。
 
 ## 下载试用（普通用户推荐）
 
 **Mac（Apple Silicon，macOS 14+）**
 
-1. 打开 [0.3.0 Beta 5 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.5)。
-2. 下载 `SnapFlow-0.3.0-beta.5.dmg`（可选下载 `.sha256` 用 `shasum -a 256 -c` 核对完整性）。
+1. 打开 [0.3.0 Beta 6 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.6)。
+2. 下载 `SnapFlow-0.3.0-beta.6.dmg`（可选下载 `.sha256` 用 `shasum -a 256 -c` 核对完整性）。
 3. 打开 DMG，把 SnapFlow 拖进“应用程序”文件夹，然后从“应用程序”或“启动台”启动。
 4. 首次启动若提示“无法验证开发者”：在“应用程序”里右键 SnapFlow 选“打开”，在弹窗中再点“打开”（这是 macOS 内置的未公证应用确认方式，无需执行任何终端命令）。
 5. 按 `⌃⌥1` 框选区域，按自己的意愿允许“屏幕录制”权限；框选后可直接用下方工具条标注，再点蓝色「✓ 完成」。
 
-**Windows（预览版，独立分支构建）**
+**Windows（0.3.0 预览版，x64 自包含，无需另装 .NET）**
 
-- 见 [Windows 0.1.0 Preview 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.1.0-windows-preview)。Windows 预览版与 Mac `0.3.0-beta.5` 版本节奏独立，功能暂不含本版 Mac 的剪贴板表格分带图等新能力，以各 Release 说明为准。
+1. 打开 [SnapFlow Windows 0.3.0 Preview 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-windows-preview)，下载 `SnapFlow-Windows-0.3.0-preview-win-x64.zip`（也可直接点 [ZIP 直链](https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-windows-preview/SnapFlow-Windows-0.3.0-preview-win-x64.zip)，76,206,749 字节 ≈ 72.7 MiB）与可选的 [.sha256 校验文件](https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-windows-preview/SnapFlow-Windows-0.3.0-preview-win-x64.zip.sha256)。
+2. **完整解压整个 ZIP**，进入解压后的文件夹双击 `SnapFlow.Windows.exe`（GUI）或 `SnapFlow.Windows.Cli.exe`（JSON CLI）；**不要只把单个 exe 拷出来运行**。包内附有 `先读我.txt`。
+3. 包未做代码签名：首次若弹出 SmartScreen「Windows 已保护你的电脑」，点 **「更多信息」→「仍要运行」**。
+4. 可选完整性核对（PowerShell）：`Get-FileHash .\SnapFlow-Windows-0.3.0-preview-win-x64.zip -Algorithm SHA256`，应输出 `f5ec2c6ac108446f70ea583d44ce36715b513a7853331e350b17a26aa14b21ec`。
+5. 上手：按 `Ctrl+Alt+S` 框选（选区工具条可选「截图 / 长截图 / MP4 / GIF」），截图后在编辑器做文字/箭头标注、本机 OCR、复制或保存；复制宽表后按 `Ctrl+Alt+T` 一键出分带图。
 
-内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证。如果遇到其他安全拦截提示或权限异常，请把完整提示截图和 macOS 版本发到 Issues。
+- 对应提交 `7a82216656d6ee3f8fb5038d08a41eea8542ce3d`（分支 `feature/windows-ux-sync-beta2`）。Windows 与 Mac 版本节奏独立；本版已在 Windows `10.0.22631.6199`（23H2）、单显示器 2560×1600、150% DPI 真机验收长截图与 `table-shot` 等核心链路。
+- Windows 默认快捷键：`Ctrl+Alt+S` 区域截图、`Ctrl+Alt+R` 区域录屏、`Ctrl+Alt+T` 剪贴板表格分带图（均可在主窗口「快捷键设置」修改，与 Mac 的 `⌃⌥1` / `⌃⌥5` 不同属有意沿用 Windows 快捷键体系）。
+- Windows 长截图边界：上限 60 屏 / 120 秒 / 高 32768 像素 / 5000 万像素；选区建议覆盖滚动内容全宽与可视区全高、下沿贴近窗口底部，避开固定顶边线、滚动条与浮层动画；目标程序以管理员身份运行时受系统 UIPI 限制，可切「手动滚动」或以管理员身份运行 SnapFlow。
+- 仍存在的平台差异与未验证项：Windows 为截图后在编辑器标注（选区工具条用于选模式），**不含** Mac 的框选冻结层内联标注工具条、钉图、`.snapflow` 可编辑工程与飞书公开多维表格 `table-export` 整表导出；多显示器/负坐标副屏、非 150% DPI 组合、UIPI 管理员组合与第三方全局快捷键占用下的 Enter/Esc 冲突尚未充分验证。
+
+Mac 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证；Windows 预览包未做代码签名（按上方 SmartScreen 说明处理）。如果遇到其他安全拦截提示或权限异常，请把完整提示截图和系统版本发到 Issues。
 
 ## 已实现
 
 - 标准 macOS App 形态：默认同时显示菜单栏图标与程序坞（Dock）图标，支持 `⌘Tab` 切换与标准 `⌘Q` / 编辑快捷键；菜单栏「在程序坞显示图标」可随时切回纯菜单栏常驻。配有新设计的极光玻璃取景框应用图标；区域、当前显示器全屏、窗口截图。
-- 区域冻结画面框选、八向调整，选区下方提供飞书风格悬浮工具条：移动选区、矩形、椭圆、箭头、画笔、马赛克、文字、序号图标工具（含悬停提示），可直接在选区内标注并按 Retina 像素合成进截图；右侧「✕ 取消」和蓝色「✓ 完成」按钮鼠标可点（保留 Enter 确认、Esc 取消、`Delete`/`⌘Z` 撤销上一笔标注）；也支持空格创建、方向键移动和 `+`/`-` 调整。
+- 区域冻结画面框选、八向调整，选区下方提供飞书风格悬浮工具条：移动选区、矩形、椭圆、箭头、画笔、马赛克、文字、序号图标工具（含悬停提示），可直接在选区内标注并按 Retina 像素合成进截图；工具条另有蓝色胶囊「长截图」按钮（快捷键 `L`，`0.3.0-beta.6` 起提供）；右侧「✕ 取消」和蓝色「✓ 完成」按钮鼠标可点（保留 Enter 确认、Esc 取消、`Delete`/`⌘Z` 撤销上一笔标注）；也支持空格创建、方向键移动和 `+`/`-` 调整。
+- 飞书式长截图（`0.3.0-beta.6` 起）：悬浮条常驻「自动滚动 / 手动滚动」分段选择器，默认自动模式并支持中途随时切换到手动模式（手动模式绝不自动滚屏，只跟随用户滚轮自动拼接，由用户点完成结束；切回自动滚动需已授予辅助功能权限，未授权时给出清晰提示与「开启权限」按钮）。自动模式滚到底或连续无新内容时自动完成；滚动中显示不抢键盘焦点、不被截进画面的蓝色选区描边框与小胶囊悬浮条，支持「暂停/继续」和「✓ 完成」「取消」；有辅助功能权限时长按 `Enter` / `Esc` 也可结束并生成（点「取消」放弃不保存）。未授予辅助功能权限、或自动滚动遇到画面跳变多次微调失败时，自动切为「手动滚轮自动拼接」（用户直接滚鼠标滚轮即可，无需点「下一屏」），开启权限后可自动/一键恢复自动滚。结果进入本地历史并弹出 Quick Access 悬浮卡（复制/另存/编辑/钉图），不再强制打开编辑器。建议框选覆盖到窗口可视区底部——若选区底边比窗口可视区底部高很多，页面滚到底时选区下方未进入框内的内容物理上无法被截到（与飞书长截图同理）。
 - 窗口高亮、点选和取消；Tab/Shift-Tab 切换、Enter 截取；过滤 WindowManager 辅助表面。
 - 截图后右下角 Quick Access：复制 PNG/文件、另存、编辑、钉图、关闭。
 - 本地历史：恢复、复制、编辑、钉图；删除时移入废纸篓。
@@ -37,6 +49,13 @@
 - 默认快捷键：区域 `⌃⌥1`、全屏 `⌃⌥2`、窗口 `⌃⌥3`、打开剪贴板图片 `⌃⌥4`、剪贴板表格出分带图 `⌃⌥5`。
 - 剪贴板表格一键出图（`0.3.0-beta.5` 起）：按 `⌃⌥5` 或菜单栏「剪贴板表格出分带图」把剪贴板表格渲染成横向分带长图，每个分带自动重复第 1 列作为锚点列；菜单栏「剪贴板表格出整宽图」输出完整一张原宽图。支持网页/飞书/Excel 表格复制的 HTML `<table>`（跳过隐藏表格、隐藏行列与隐藏单元格，保留单元格内换行，按浏览器实际渲染位置对齐 `colspan`/`rowspan`，自动选最大顶层表格、首行作表头）、Markdown 管道表格（支持 `\|` 转义）、TSV 和 CSV（支持引号转义）。要求 2–100 列、至少 1 行非空数据（超过 5000 行截断），缺列自动补空。剪贴板没有图片但识别到表格时，按 `⌃⌥4` 也会自动生成分带图。生成结果进入本地历史并弹出 Quick Access 悬浮卡，可直接复制、另存、编辑或钉图。
 - 内置示例图，未授予截图权限时也能使用编辑器。
+
+## 0.3.0-beta.6 内测版新增
+
+- 框选工具条新增「长截图」按钮与 `L` 快捷键；菜单「滚动截图…」改为复用同一框选层（`preferScrollCapture`），一次框选即可启动，去掉旧面板重复框选。
+- `ScrollCaptureController` 重写为单异步循环 + 非激活胶囊 HUD（`nonactivatingPanel` 且不 `makeKey`、不逐帧隐藏弹出，内置 `NSSegmentedControl` 自动/手动模式切换与手动 100ms 重叠驱动跟随拼接）+ 鼠标穿透蓝框（`ignoresMouseEvents`），新增 `ScrollStepPlanner` 闭环自适应滚轮步长（像素连续滚轮 `isContinuous=1` 1:1 CSS 点单位，不乘 Retina 倍数），到底自动完成，重叠失配先回滚找回重叠重试再降级手动自动拼接。
+- `CaptureService.captureRegion(rect:displayID:)` 优先用 `SCStreamConfiguration.sourceRect` 直接抓选区像素（尺寸异常回退整屏裁剪），抓小条不再每帧截整张 4K 屏。
+- 新增离屏诊断 `--selection-scroll-toolbar-smoke`（工具条按钮点击/`L`/`Enter` 路由与工具条渲染，不弹屏）、选区直抓像素对齐诊断 `--region-crop-smoke`，以及本地自动滚动诊断 `--scroll-capture-run`（用环境变量 `SNAPFLOW_SCROLL_RECT`、`SNAPFLOW_SCROLL_DISPLAY`、`SNAPFLOW_SCROLL_OUT` 传参，会真实滚动屏幕，仅限测试使用）。
 
 ## 0.3.0-beta.5 内测版新增
 
@@ -51,11 +70,11 @@
 - 屏幕录制：菜单中录制当前显示器，输出 MP4 或 GIF，显示计时、停止和取消；GIF 无声，1–30 fps、宽度 160–1920。MP4 支持系统声音、麦克风和混音，AAC 48 kHz 双声道；GUI 默认系统声音，CLI 默认静音。支持 300 秒分段和原生合流。CLI 已实测 1 分钟与 5 分钟（停止长测后保留的首个完整 300 秒分段）；按用户要求未完成 30 分钟全程验收。取消不发布完整输出，部分结果单独标记。
 - 滚动截图：固定选区，默认手动“下一屏”，自动滚动必须由用户主动开启；最多 60 屏或 120 秒。像素分块匹配置信度不足时安全停止，已有内容仍可完成，不把中间帧写入历史。
 - 飞书公开整表导出：系统 WebKit 使用独立非持久会话，不读取已有浏览器 Cookie；按视图可见列和原始顺序输出 `table.png`、`table.csv`、`table.json` 与原始附件。首版只支持公开 Base view 分享链接，不支持私有文档或通用网站。
-- Windows：`windows/SnapFlow.Windows/` 提供 .NET 8 WinForms 的全屏/窗口/区域截图、文字/箭头、PNG/JPEG、本地历史和基础 JSON CLI **源码**。本机历史版本已在 macOS 使用隔离 .NET SDK 8.0.428 完成 GUI/CLI 编译与 win-x64 自包含发布；本机未执行 Windows 真机验证，`ba27650` 的 Windows 原生验收以远程记录为准，未上传新的公开安装包。
+- Windows：`windows/SnapFlow.Windows/` 为独立 .NET 8 WinForms 实现（早期里程碑曾仅在 Mac 交叉编译、未真机验证）。此后 Windows 原生分支持续迭代，现已公开发布 [`v0.3.0-windows-preview`](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-windows-preview)（commit `7a822166`，分支 `feature/windows-ux-sync-beta2`），包含截图标注、本机 OCR、MP4/GIF 有声录屏、双模式长截图、`table-shot` 剪贴板表格分带图与 JSON CLI，并已在 Windows 真机验收（范围与边界见上方下载区及 Release 说明）。
 
 ## 明确未包含
 
-公开 `v0.3.0-beta.5` 已包含上述内测能力（不含飞书 `table-export --layout` 与横向像素拼接）；旧公开版 `v0.2.0-beta.1` 不包含。当前版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Apple Developer ID 正式签名、公证、30 分钟完整录屏验收和 Windows 新版真机回归仍待完成。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
+公开 `v0.3.0-beta.6` 已包含上述内测能力（含双模式长截图与剪贴板表格分带图，不含飞书 `table-export --layout` 与横向像素拼接）；旧公开版 `v0.3.0-beta.5` 与 `v0.2.0-beta.1` 不含本版双模式长截图交互。当前 Mac 版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Mac 的 Apple Developer ID 正式签名、公证、30 分钟完整录屏验收仍待完成（Windows 侧 30 分钟分段为其自身历史验收结果，本轮未重跑）。Windows 0.3.0 已完成 23H2 单显示器 150% DPI 真机回归，多显示器/非 150% DPI 等组合回归，以及 `.snapflow` 工程、`table-export` 与 Mac 框选内联标注工具条向 Windows 的移植仍待后续。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
 
 ## 构建
 
@@ -105,11 +124,13 @@ open dist/SnapFlow.app
 - `record` 仅在用户明确要求后启动，时长 1–120 秒，输出 `.mp4` 或 `.gif`；帧率 1–30、GIF 宽度 160–1920，默认 12 fps 与 960 像素。CLI 默认 `--audio none`，MP4 可选 `system`、`microphone`、`mix`；GIF 只允许 `none`。麦克风/混音须先在 App 授权，CLI 不弹权限框。
 - `record --duration-minutes N` 只支持 MP4，按 300 秒分段并原生合流，同时输出 `timeline.json`；CLI 系统音频已实测 1 分钟及首个完整 300 秒分段（5 分钟范围）。按用户要求停止 30 分钟长测且未发布完整输出，不宣称 30 分钟全程通过；60/120 分钟不开放。实验标记只允许 30 分钟验收用途，结果带 `experimental:true`。`--duration` 与 `--duration-minutes` 互斥；不提供无限录制。
 - `doctor.result.displays` 返回平台显示器 ID、全局物理几何、缩放比例和主屏标记；Mac 使用 CGDisplayID，不能照抄 Windows 的显示器序号。
-- 滚动截图从 App 菜单“滚动截图…”明确启动，由用户控制选区、滚动与完成；CLI 不提供滚动或自动滚屏命令。
+- 长截图由用户在 App 界面主动启动（`⌃⌥1` 框选后点工具条「长截图」或按 `L`，或菜单「滚动截图…」后框选并按 Enter/✓）；公开包 `0.3.0-beta.6` 默认在 App 内自动滚动并在到底后自动完成（权限不足时改由用户手动滚轮、程序自动拼接），结果进 Quick Access。面向 Agent 的标准 CLI 子命令仍不提供后台滚动或自动滚屏；`--scroll-capture-run` 等内部诊断参数仅限开发测试，Agent 不应调用它们驱动屏幕滚动。
 - CLI 不自动请求权限、不启动菜单栏或热键、从不写剪贴板（仅 `table-shot` 显式加 `--clipboard` 时只读剪贴板表格，其余命令不读剪贴板）；缺权限时返回 `PERMISSION_REQUIRED`，由用户打开 App 授权。
 - 编辑操作支持样式、箭头、矩形、椭圆、文字、序号、高亮、画笔、像素化和裁切；坐标为图像像素、顶部原点。
 
 给 Agent 的操作流程和六个示例见 `skills/snapflow/SKILL.md`。该 Skill 只使用仓库内 CLI，不上传、不删除、不发消息、不做后台监控；整表导出只访问用户明确给出的公开链接。
+
+**Windows CLI 对应入口**：解压预览包后调用目录内 `SnapFlow.Windows.Cli.exe`（独立控制台程序，输出 JSON）。包内 `先读我.txt` 列出的子命令包括 `doctor`、`windows list`、`capture`（支持 `--non-interactive --rect`）、`ocr`、`history`、`record`（MP4/GIF、系统声/麦克风/混音、分钟分段）、`scroll`（支持 `--rect ... --automatic --non-interactive` 非交互滚动长截图）、`table-shot`（参数与 Mac 契约对齐：`--clipboard`/`--input`、`--layout banded|full|both`、`--band-width` 560–2400 默认 1160、`--dry-run`、`--overwrite`），以及知识萃取与本地服务方向的 `ingest`、`jobs`、`kb search`、`serve`（这些高级子命令沿用 2026-12-20 Windows 历史验收，本轮未重跑）。注意：Windows `table-shot` 文件输入同样只支持 UTF-8 Markdown/TSV/CSV（不支持 HTML 文件），`rowCount` 为不含表头的数据行数，其文档列出的 `table-shot` 退出码为 `0` 成功 / `2` 参数或输入无表格 / `4` 输入文件不存在 / `5` 渲染编码失败 / `6` 输出已存在未加 `--overwrite`；Windows `doctor --json` 的 `--display` 是 Windows `Screen.AllScreens` 本地序号，不能当作 Mac `CGDisplayID` 使用。面向 Agent 的 Mac 官方 Skill（`skills/snapflow/SKILL.md`）目前按 Mac 路径与参数编写，在 Windows 上让 Agent 调用时应改为调用 `SnapFlow.Windows.Cli.exe` 并核对包内说明。
 
 ## 使用
 
@@ -119,7 +140,7 @@ open dist/SnapFlow.app
 4. 在 Quick Access 的“更多”菜单中可做 OCR 或“复制给 AI”。
 5. 编辑器中的像素化会进入最终导出像素，但仍建议分享前人工检查敏感信息。
 
-开发源码还可从菜单栏选择“录制当前显示器…”：先选 MP4/GIF、帧率和输出位置，再明确开始、停止或取消。选择“滚动截图…”后固定选区，手动滚动并点击“下一屏”，最后“完成长图”；自动滚动只有主动勾选才会启用。上述入口不在公开 beta.1 安装包中。
+开发源码还可从菜单栏选择“录制当前显示器…”：先选 MP4/GIF、帧率和输出位置，再明确开始、停止或取消。长截图可从 `⌃⌥1` 框选后的工具条「长截图」按钮（或快捷键 `L`）启动，也可从菜单栏选择“滚动截图…”后框选一次并点「长截图」/✓ 或按 Enter；默认自动向下滚动并拼接、滚到底自动完成，完成后弹出右下角 Quick Access 卡片。菜单“录制当前显示器…”与长截图入口不在公开 beta.1 安装包中（公开 `v0.3.0-beta.6` 安装包已包含工具条「长截图」按钮与双模式切换交互，旧公开 `v0.3.0-beta.5` 仍是旧版滚动截图交互）。
 
 权限被拒绝时，可以从菜单栏进入“屏幕录制权限设置…”，或先打开示例图。若系统权限状态发生变化，按 macOS 提示重启应用。
 
@@ -145,6 +166,7 @@ open dist/SnapFlow.app
 .build/debug/SnapFlow --gif-smoke
 .build/debug/SnapFlow --recording-writer-smoke
 .build/debug/SnapFlow --scroll-smoke
+.build/debug/SnapFlow --selection-scroll-toolbar-smoke
 .build/debug/SnapFlow --diagnostic-error-smoke
 .build/debug/SnapFlow --table-export-smoke
 .build/debug/SnapFlow --table-export-web-smoke
@@ -245,7 +267,7 @@ SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --scroll-sample
 - `OCRService`：本机 Vision 识别、有限增强尝试与安全剪贴板写入。
 - `TextLayout`：预览、命中与导出共用的多行 Core Text 布局。
 - `ScreenRecorder` / `VideoFrameWriter` / `GIFEncoder`：有边界的本机 MP4/GIF 录制、时间轴和编码。
-- `ScrollCaptureController` / `ScrollStitcher`：固定选区、手动/显式自动滚动、空间分块拼接与安全拒绝。
+- `ScrollCaptureController` / `ScrollStepPlanner` / `ScrollStitcher`：长截图会话与非抢焦悬浮控制条、闭环自适应滚动步长、空间分块重叠拼接与安全上限。
 - `WebTableExporter` / `TableExportOutput` / `Resources/FeishuPublicTable.js`：独立公开网页会话、结构化记录与附件提取、整表快照及安全目录发布。
 - `TableGridParser` / `ClipboardTableLoader` / `TableSnapshotRenderer`：剪贴板 HTML 表格与 Markdown/TSV/CSV 文本解析、分带/整宽 HTML 排版与 WebKit 高清快照。
 - `windows/SnapFlow.Windows/`：独立 .NET 8 WinForms 实现，真机结果以 Windows 环境验收记录为准，不由 Mac 结果代偿。

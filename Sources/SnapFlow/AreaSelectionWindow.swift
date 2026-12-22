@@ -8,7 +8,13 @@ struct AreaSelectionResult {
 final class AreaSelectionWindow: NSPanel {
     private let selectionView: AreaSelectionView
 
-    init(screen: NSScreen, image: NSImage, completion: @escaping (AreaSelectionResult?) -> Void) {
+    init(
+        screen: NSScreen,
+        image: NSImage,
+        preferScrollCapture: Bool = false,
+        onScrollCapture: ((CGRect) -> Void)? = nil,
+        completion: @escaping (AreaSelectionResult?) -> Void
+    ) {
         selectionView = AreaSelectionView(image: image)
         super.init(
             contentRect: screen.frame,
@@ -24,12 +30,7 @@ final class AreaSelectionWindow: NSPanel {
         hasShadow = false
         acceptsMouseMovedEvents = true
         contentView = selectionView
-        selectionView.onFinish = { [weak self] rect, transform in
-            self?.close()
-            guard let rect, rect.width >= 4, rect.height >= 4 else {
-                completion(nil)
-                return
-            }
+        let buildResult: (CGRect, ((NSImage, CGRect) -> NSImage)?) -> AreaSelectionResult? = { rect, transform in
             let scaleX = image.size.width / screen.frame.width
             let scaleY = image.size.height / screen.frame.height
             let crop = CGRect(
@@ -38,18 +39,32 @@ final class AreaSelectionWindow: NSPanel {
                 width: (rect.width * scaleX).rounded(),
                 height: (rect.height * scaleY).rounded()
             ).integral
-            guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
-                completion(nil)
-                return
-            }
+            guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             let boundedCrop = crop.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
-            guard !boundedCrop.isEmpty, let cropped = source.cropping(to: boundedCrop) else {
+            guard !boundedCrop.isEmpty, let cropped = source.cropping(to: boundedCrop) else { return nil }
+            let croppedImage = NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
+            return AreaSelectionResult(image: transform?(croppedImage, rect) ?? croppedImage, region: rect)
+        }
+        selectionView.preferScrollOnConfirm = preferScrollCapture
+        selectionView.onFinish = { [weak self] rect, transform in
+            self?.close()
+            guard let rect, rect.width >= 4, rect.height >= 4 else {
                 completion(nil)
                 return
             }
-            let croppedImage = NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
-            let finalImage = transform?(croppedImage, rect) ?? croppedImage
-            completion(AreaSelectionResult(image: finalImage, region: rect))
+            completion(buildResult(rect, transform))
+        }
+        selectionView.onScrollCapture = { [weak self] rect in
+            self?.close()
+            guard let rect, rect.width >= 20, rect.height >= 20 else {
+                completion(nil)
+                return
+            }
+            if let onScrollCapture {
+                onScrollCapture(rect)
+            } else {
+                completion(buildResult(rect, nil))
+            }
         }
     }
 
@@ -73,6 +88,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
 
     private enum ToolbarAction: Equatable {
         case tool(AnnotationKind)
+        case scrollCapture
         case cancel
         case confirm
     }
@@ -91,7 +107,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
 
     private static let accent = NSColor(calibratedRed: 0.2, green: 0.439, blue: 1.0, alpha: 1)
     private let tools: [AnnotationKind] = [.select, .rectangle, .ellipse, .arrow, .pencil, .pixelate, .text, .counter]
-    private let barSize = CGSize(width: 389, height: 42)
+    private let barSize = CGSize(width: 459, height: 42)
     private let image: NSImage
     private var activeTool: AnnotationKind = .select
     private var annotations: [Annotation] = []
@@ -108,6 +124,8 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
     private var selection: CGRect?
 
     var onFinish: ((CGRect?, ((NSImage, CGRect) -> NSImage)?) -> Void)?
+    var onScrollCapture: ((CGRect?) -> Void)?
+    var preferScrollOnConfirm = false
 
     init(image: NSImage) {
         self.image = image
@@ -115,7 +133,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         setAccessibilityEnabled(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("区域截图选择层")
-        setAccessibilityHelp("拖拽框选；下方工具条可直接画矩形、椭圆、箭头、画笔、马赛克、文字、序号；点击蓝色 ✓ 按钮或按 Enter 完成，Esc 取消")
+        setAccessibilityHelp("拖拽框选；下方工具条可标注或点击长截图（快捷键 L）自动滚动生成长图；点击蓝色 ✓ 按钮或按 Enter 完成，Esc 取消")
         updateAccessibility()
     }
 
@@ -225,7 +243,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         NSGraphicsContext.current?.restoreGraphicsState()
 
         NSColor(calibratedWhite: 0.9, alpha: 1).setFill()
-        NSBezierPath(rect: CGRect(x: bar.minX + 298, y: bar.minY + 10, width: 1, height: bar.height - 20)).fill()
+        NSBezierPath(rect: CGRect(x: bar.minX + 368, y: bar.minY + 10, width: 1, height: bar.height - 20)).fill()
 
         for button in toolbarButtons(for: selection) {
             switch button.action {
@@ -244,6 +262,9 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                     NSColor(calibratedWhite: 0.93, alpha: 1).setFill()
                     NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
                 }
+            case .scrollCapture:
+                Self.accent.withAlphaComponent(hoveredButton == button.action ? 0.2 : 0.1).setFill()
+                NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
             }
 
             let iconColor: NSColor
@@ -254,6 +275,8 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                 iconColor = activeTool == kind ? Self.accent : NSColor(calibratedWhite: 0.24, alpha: 1)
             case .cancel:
                 iconColor = NSColor(calibratedWhite: 0.24, alpha: 1)
+            case .scrollCapture:
+                iconColor = Self.accent
             }
             drawToolbarIcon(button.action, in: button.rect, color: iconColor)
         }
@@ -274,6 +297,24 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             path.line(to: CGPoint(x: box.minX + 5.1, y: box.maxY - 2.0))
             path.line(to: CGPoint(x: box.maxX - 0.8, y: box.minY + 1.8))
             path.stroke()
+        case .scrollCapture:
+            path.lineWidth = 1.4
+            let title = NSAttributedString(string: "长截图", attributes: [
+                .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
+                .foregroundColor: color
+            ])
+            let size = title.size()
+            let groupWidth = 10 + 4 + size.width
+            let startX = rect.midX - groupWidth / 2
+            let iconBox = CGRect(x: startX, y: rect.midY - 6, width: 10, height: 12)
+            NSBezierPath(roundedRect: iconBox, xRadius: 1.5, yRadius: 1.5).stroke()
+            path.move(to: CGPoint(x: iconBox.midX, y: iconBox.minY + 2.2))
+            path.line(to: CGPoint(x: iconBox.midX, y: iconBox.maxY - 2.2))
+            path.move(to: CGPoint(x: iconBox.midX - 2.1, y: iconBox.maxY - 4.2))
+            path.line(to: CGPoint(x: iconBox.midX, y: iconBox.maxY - 2.2))
+            path.line(to: CGPoint(x: iconBox.midX + 2.1, y: iconBox.maxY - 4.2))
+            path.stroke()
+            title.draw(at: CGPoint(x: startX + 14, y: rect.midY - size.height / 2))
         case .cancel:
             path.lineWidth = 2.0
             path.move(to: CGPoint(x: box.minX + 2.4, y: box.minY + 2.4))
@@ -480,6 +521,10 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
 
     private func finishSelection() {
         commitActiveText()
+        if preferScrollOnConfirm {
+            onScrollCapture?(selection)
+            return
+        }
         guard let selection, selection.width >= 4, selection.height >= 4 else {
             onFinish?(selection, nil)
             return
@@ -515,7 +560,8 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             let x = bar.minX + 6 + CGFloat(index) * 36
             buttons.append(ToolbarButton(action: .tool(kind), rect: CGRect(x: x, y: y, width: 32, height: height), tip: kind.title))
         }
-        let cancelX = bar.minX + 305
+        buttons.append(ToolbarButton(action: .scrollCapture, rect: CGRect(x: bar.minX + 296, y: y, width: 66, height: height), tip: "长截图（自动滚动，快捷键 L）"))
+        let cancelX = bar.minX + 375
         buttons.append(ToolbarButton(action: .cancel, rect: CGRect(x: cancelX, y: y, width: 30, height: height), tip: "取消 (Esc)"))
         buttons.append(ToolbarButton(action: .confirm, rect: CGRect(x: cancelX + 34, y: y, width: 44, height: height), tip: "完成 (Enter)"))
         return buttons
@@ -538,6 +584,8 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                     onFinish?(nil, nil)
                 case .confirm:
                     finishSelection()
+                case .scrollCapture:
+                    onScrollCapture?(selection)
                 }
             }
             return
@@ -716,6 +764,11 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         case 36, 76:
             finishSelection()
             return
+        case 37:
+            if textField == nil {
+                onScrollCapture?(selection)
+                return
+            }
         default:
             super.keyDown(with: event)
             return

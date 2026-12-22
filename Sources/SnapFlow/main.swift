@@ -528,7 +528,24 @@ if CommandLine.arguments.contains("--scroll-smoke") {
         try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let data = CaptureRenderer.pngData(for: output) else { fatalError("Scroll output encoding failed") }
         try data.write(to: outputURL)
-        print("Scroll smoke PASS: exact seams, duplicates/end, unrelated rejection, 32768-compatible limits")
+        var planner = ScrollStepPlanner(regionHeightPoints: 400)
+        let initialDistance = planner.distancePoints
+        planner.recordAdded(pixels: 1200, frameHeightPixels: 800)
+        guard planner.distancePoints < initialDistance else {
+            fatalError("ScrollStepPlanner should shrink step after large jump")
+        }
+        let shrunk = planner.distancePoints
+        planner.recordAdded(pixels: 20, frameHeightPixels: 800)
+        guard planner.distancePoints > shrunk else {
+            fatalError("ScrollStepPlanner should grow step after tiny addition")
+        }
+        for _ in 0..<40 {
+            planner.recordAdded(pixels: 500, frameHeightPixels: 800)
+        }
+        guard planner.distancePoints >= 32 && planner.distancePoints <= 400 * 0.62 + 1 else {
+            fatalError("ScrollStepPlanner distance out of safe bounds: \(planner.distancePoints)")
+        }
+        print("Scroll smoke PASS: exact seams, duplicates/end, unrelated rejection, 32768-compatible limits, step planner")
         exit(0)
     } catch {
         FileHandle.standardError.write("Scroll smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
@@ -907,6 +924,280 @@ if CommandLine.arguments.contains("--editor-sample") {
             FileHandle.standardError.write("\(error.localizedDescription)\n".data(using: .utf8)!)
             exit(2)
         }
+    }
+}
+
+var diagnosticRegionCaptureRetain: AnyObject?
+if let index = CommandLine.arguments.firstIndex(of: "--region-crop-smoke") {
+    let outputDir = CommandLine.arguments.indices.contains(index + 1)
+        ? CommandLine.arguments[index + 1]
+        : "Artifacts/region-crop-smoke"
+    Task { @MainActor in
+        do {
+            let service = CaptureService()
+            diagnosticRegionCaptureRetain = service
+            let screen = NSScreen.screens.first ?? NSScreen.main!
+            let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+            let sampleRect = CGRect(
+                x: (screen.frame.width * 0.2).rounded(),
+                y: (screen.frame.height * 0.2).rounded(),
+                width: min(640, screen.frame.width * 0.5).rounded(),
+                height: min(420, screen.frame.height * 0.5).rounded()
+            )
+            let regionImage = try await service.captureRegion(rect: sampleRect, displayID: displayID)
+            let fullImage = try await service.captureRegion(rect: CGRect(origin: .zero, size: screen.frame.size), displayID: displayID)
+            guard let fullCG = fullImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let regCG = regionImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                throw CaptureError.captureFailed("region-crop-smoke missing cgImage")
+            }
+            let expectedW = Int((sampleRect.width * screen.backingScaleFactor).rounded())
+            let expectedH = Int((sampleRect.height * screen.backingScaleFactor).rounded())
+            guard abs(regCG.width - expectedW) <= 2, abs(regCG.height - expectedH) <= 2 else {
+                throw CaptureError.captureFailed("region-crop-smoke pixel size mismatch: \(regCG.width)x\(regCG.height) expected \(expectedW)x\(expectedH)")
+            }
+            // Compare sampled interior pixels with full-screen capture crop
+            let scale = screen.backingScaleFactor
+            let x0 = Int(sampleRect.minX * scale)
+            let y0 = Int(sampleRect.minY * scale)
+            var totalDiff = 0.0
+            var count = 0
+            let repFull = NSBitmapImageRep(cgImage: fullCG)
+            let repReg = NSBitmapImageRep(cgImage: regCG)
+            for y in stride(from: 8, to: min(regCG.height, expectedH) - 8, by: 7) {
+                for x in stride(from: 8, to: min(regCG.width, expectedW) - 8, by: 7) {
+                    let a = repReg.colorAt(x: x, y: y) ?? .black
+                    let b = repFull.colorAt(x: x0 + x, y: y0 + y) ?? .black
+                    var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+                    var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+                    a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
+                    b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+                    totalDiff += (abs(r1 - r2) + abs(g1 - g2) + abs(b1 - b2)) / 3 * 255
+                    count += 1
+                }
+            }
+            let meanDiff = count > 0 ? totalDiff / Double(count) : 999
+            try FileManager.default.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
+            try CaptureRenderer.pngData(for: regionImage)?.write(to: URL(fileURLWithPath: outputDir).appendingPathComponent("region.png"))
+            guard meanDiff < 3.0 else {
+                FileHandle.standardError.write("region-crop-smoke mismatch meanDiff=\(meanDiff)\n".data(using: .utf8)!)
+                exit(2)
+            }
+            print("Region crop smoke PASS: \(regCG.width)x\(regCG.height), mean pixel diff=\(String(format: "%.3f", meanDiff))")
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("region-crop-smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+var diagnosticScrollCaptureRetain: ScrollCaptureController?
+if CommandLine.arguments.contains("--scroll-capture-run") {
+    let envVars = ProcessInfo.processInfo.environment
+    let parts = (envVars["SNAPFLOW_SCROLL_RECT"] ?? "").split(separator: ",").compactMap { Double($0) }
+    let displayID = UInt32(envVars["SNAPFLOW_SCROLL_DISPLAY"] ?? "") ?? 0
+    let outPath = envVars["SNAPFLOW_SCROLL_OUT"] ?? ""
+    guard !outPath.isEmpty, parts.count == 4, displayID != 0 else {
+        FileHandle.standardError.write("Usage: SNAPFLOW_SCROLL_RECT=x,y,w,h SNAPFLOW_SCROLL_DISPLAY=id SNAPFLOW_SCROLL_OUT=/path/out.png SnapFlow --scroll-capture-run\n".data(using: .utf8)!)
+        exit(2)
+    }
+    Task { @MainActor in
+        let controller = ScrollCaptureController()
+        controller.enableKeyTap = false
+        if envVars["SNAPFLOW_SCROLL_MODE"] == "manual" {
+            controller.preferredInitialMode = .manualAssist
+        }
+        if let finishAfterRaw = envVars["SNAPFLOW_SCROLL_FINISH_AFTER"], let finishAfter = Double(finishAfterRaw), finishAfter > 0 {
+            Task { @MainActor [weak controller] in
+                try? await Task.sleep(nanoseconds: UInt64(finishAfter * 1_000_000_000))
+                guard let controller else { return }
+                controller.finish()
+            }
+        }
+        diagnosticScrollCaptureRetain = controller
+        controller.onComplete = { image in
+            do {
+                guard let data = CaptureRenderer.pngData(for: image) else { throw ScrollStitchError.invalidImage }
+                let url = URL(fileURLWithPath: outPath)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: url)
+                let summary = controller.lastSummary
+                let payload: [String: Any] = [
+                    "path": url.path,
+                    "pixelWidth": summary?.pixelWidth ?? 0,
+                    "pixelHeight": summary?.pixelHeight ?? 0,
+                    "frameCount": summary?.frameCount ?? 0,
+                    "durationSeconds": summary?.durationSeconds ?? 0,
+                    "stopReason": summary?.stopReason ?? "unknown"
+                ]
+                let json = try JSONSerialization.data(withJSONObject: payload, options: [])
+                print(String(data: json, encoding: .utf8) ?? "{}")
+                fflush(stdout)
+                exit(0)
+            } catch {
+                FileHandle.standardError.write("write failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+                exit(2)
+            }
+        }
+        controller.onCancel = {
+            FileHandle.standardError.write("scroll capture cancelled\n".data(using: .utf8)!)
+            exit(4)
+        }
+        controller.onFailure = { error in
+            FileHandle.standardError.write("scroll capture failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(5)
+        }
+        controller.begin(region: CGRect(x: parts[0], y: parts[1], width: parts[2], height: parts[3]), displayID: displayID)
+    }
+}
+
+if CommandLine.arguments.contains("--selection-scroll-toolbar-smoke") {
+    let prevFront = NSWorkspace.shared.frontmostApplication
+    let screen = NSScreen.main ?? NSScreen.screens[0]
+    let screenSize = screen.frame.size
+    let outPath = ProcessInfo.processInfo.environment["SNAPFLOW_SMOKE_OUT"] ?? "/tmp/selection-scroll-toolbar.png"
+
+    func makeWin(preferScroll: Bool, scrollRects: UnsafeMutablePointer<[CGRect]>, normalCount: UnsafeMutablePointer<Int>) -> AreaSelectionWindow {
+        let img = NSImage(size: screenSize)
+        return AreaSelectionWindow(
+            screen: screen,
+            image: img,
+            preferScrollCapture: preferScroll,
+            onScrollCapture: { rect in scrollRects.pointee.append(rect) },
+            completion: { result in if result != nil { normalCount.pointee += 1 } else { normalCount.pointee += 1 } }
+        )
+    }
+
+    func mouse(_ type: NSEvent.EventType, _ p: CGPoint, in view: NSView, window: NSWindow) -> NSEvent {
+        let winPoint = NSPoint(x: p.x, y: view.bounds.height - p.y)
+        return NSEvent.mouseEvent(
+            with: type, location: winPoint, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: 1.0
+        )!
+    }
+
+    func drag(view: NSView, window: NSWindow, from a: CGPoint, to b: CGPoint) {
+        view.mouseDown(with: mouse(.leftMouseDown, a, in: view, window: window))
+        view.mouseDragged(with: mouse(.leftMouseDragged, b, in: view, window: window))
+        view.mouseUp(with: mouse(.leftMouseUp, b, in: view, window: window))
+    }
+
+    func key(_ code: UInt16, in view: NSView, window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: window.windowNumber, context: nil,
+            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code
+        )!
+    }
+
+    func runChecks() throws -> (CGRect, CGRect) {
+        // 1. Toolbar click on 长截图 button
+        var scroll1: [CGRect] = []
+        var normal1 = 0
+        let w1 = makeWin(preferScroll: false, scrollRects: &scroll1, normalCount: &normal1)
+        let v1 = w1.contentView!
+        let startA = CGPoint(x: 120, y: 100), startB = CGPoint(x: 880, y: 660)
+        drag(view: v1, window: w1, from: startA, to: startB)
+        // Compute toolbar bar rect from selection math
+        let sel = CGRect(x: startA.x, y: startA.y, width: startB.x - startA.x, height: startB.y - startA.y)
+        let barW: CGFloat = 459, barH: CGFloat = 42
+        let below = sel.maxY + 8 + barH <= v1.bounds.height - 8
+        let barX = min(max(8, sel.minX), max(8, v1.bounds.width - barW - 8))
+        let barY = below ? sel.maxY + 8 : sel.minY - 8 - barH
+        let btnCenter = CGPoint(x: barX + 296 + 33, y: barY + 6 + 15)
+        v1.mouseDown(with: mouse(.leftMouseDown, btnCenter, in: v1, window: w1))
+        w1.close()
+        guard scroll1.count == 1, normal1 == 0 else {
+            throw CaptureError.captureFailed("toolbar click did not route to scroll capture: scroll=\(scroll1.count) normal=\(normal1)")
+        }
+        let r1 = scroll1[0]
+        guard abs(r1.minX - 120) <= 1.5, abs(r1.minY - 100) <= 1.5, abs(r1.width - 760) <= 1.5, abs(r1.height - 560) <= 1.5 else {
+            throw CaptureError.captureFailed("selection rect mismatch from toolbar click: \(r1)")
+        }
+
+        // 2. Keyboard L shortcut
+        var scroll2: [CGRect] = []
+        var normal2 = 0
+        let w2 = makeWin(preferScroll: false, scrollRects: &scroll2, normalCount: &normal2)
+        let v2 = w2.contentView!
+        drag(view: v2, window: w2, from: startA, to: startB)
+        v2.keyDown(with: key(37, in: v2, window: w2))
+        w2.close()
+        guard scroll2.count == 1, normal2 == 0 else {
+            throw CaptureError.captureFailed("L key did not start scroll capture: \(scroll2.count), normal \(normal2)")
+        }
+
+        // 3. Menu preferScrollCapture + Enter
+        var scroll3: [CGRect] = []
+        var normal3 = 0
+        let w3 = makeWin(preferScroll: true, scrollRects: &scroll3, normalCount: &normal3)
+        let v3 = w3.contentView!
+        drag(view: v3, window: w3, from: startA, to: startB)
+        v3.keyDown(with: key(36, in: v3, window: w3))
+        w3.close()
+        guard scroll3.count == 1, normal3 == 0 else {
+            throw CaptureError.captureFailed("preferScrollCapture Enter did not route to scroll: \(scroll3.count), normal \(normal3)")
+        }
+
+        // 4. Render toolbar visual for offscreen QA
+        var scroll4: [CGRect] = []
+        var normal4 = 0
+        let w4 = makeWin(preferScroll: false, scrollRects: &scroll4, normalCount: &normal4)
+        let v4 = w4.contentView!
+        drag(view: v4, window: w4, from: startA, to: startB)
+        let cropRect = CGRect(x: barX - 10, y: barY - 8, width: barW + 20, height: barH + 16).integral
+        guard let rep = v4.bitmapImageRepForCachingDisplay(in: cropRect) else {
+            throw CaptureError.captureFailed("bitmapImageRepForCachingDisplay failed")
+        }
+        v4.cacheDisplay(in: cropRect, to: rep)
+        if let png = rep.representation(using: .png, properties: [:]) {
+            try png.write(to: URL(fileURLWithPath: outPath))
+        }
+        w4.close()
+        return (r1, cropRect)
+    }
+
+    do {
+        let (rect, cropRect) = try runChecks()
+        try runModeSwitchChecks()
+        prevFront?.activate(options: [])
+        print("Selection scroll toolbar & mode switch smoke PASS: rect=\(rect), renderedToolbar=\(cropRect), out=\(outPath)")
+        exit(0)
+    } catch {
+        prevFront?.activate(options: [])
+        FileHandle.standardError.write("Selection scroll toolbar smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+        exit(2)
+    }
+}
+
+@MainActor
+private func runModeSwitchChecksImpl() throws {
+    do {
+        let mc = ScrollCaptureController()
+        mc.setMode(.manualAssist, userInitiated: true)
+        let snapManual = mc.diagnosticModeSnapshot()
+        guard mc.mode == .manualAssist, snapManual.contains("segment=1"), snapManual.contains("pauseHidden=true"), snapManual.contains("manualDueToPermission=false") else {
+            throw CaptureError.captureFailed("manual mode snapshot mismatch: \(snapManual)")
+        }
+        mc.setMode(.manualAssist, userInitiated: true)
+        guard mc.mode == .manualAssist, mc.diagnosticModeSnapshot().contains("segment=1") else {
+            throw CaptureError.captureFailed("explicit manual mode not preserved")
+        }
+        mc.setMode(.auto, userInitiated: true)
+        if AXIsProcessTrusted() {
+            let snapAuto = mc.diagnosticModeSnapshot()
+            guard mc.mode == .auto, snapAuto.contains("segment=0"), snapAuto.contains("pauseHidden=false"), snapAuto.contains("pauseTitle=暂停") else {
+                throw CaptureError.captureFailed("auto mode snapshot mismatch: \(snapAuto)")
+            }
+        }
+        mc.cancel()
+    }
+}
+
+private func runModeSwitchChecks() throws {
+    try MainActor.assumeIsolated {
+        try runModeSwitchChecksImpl()
     }
 }
 

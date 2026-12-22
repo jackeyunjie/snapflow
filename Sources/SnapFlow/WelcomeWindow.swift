@@ -50,7 +50,7 @@ private struct WelcomeView: View {
             }
 
             VStack(spacing: 12) {
-                featureRow("1", "截取", "区域、全屏或窗口；框选后点下方 ✓ 完成或按 Enter", shortcut: "⌃⌥1")
+                featureRow("1", "截取", "区域、全屏或窗口；框选后点 ✓ 完成，或工具条「长截图」一键滚到底", shortcut: "⌃⌥1")
                 featureRow("2", "处理", "箭头、文字、序号、马赛克、留白、阴影和本机 OCR", shortcut: "")
                 featureRow("3", "分享", "右下角悬浮卡直接复制、拖出、另存或钉图", shortcut: "")
             }
