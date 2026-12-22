@@ -10,8 +10,8 @@ struct CLIArguments {
     var overwrite: Bool { flags.contains("--overwrite") }
 
     static func parse(_ arguments: [String]) throws -> CLIArguments {
-        let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image", "--duration", "--duration-minutes", "--fps", "--width", "--max-width", "--format", "--audio"]
-        let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--allow-experimental-duration", "--help", "--version"]
+        let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image", "--duration", "--duration-minutes", "--fps", "--width", "--max-width", "--format", "--audio", "--layout", "--band-width", "--input"]
+        let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--allow-experimental-duration", "--help", "--version", "--clipboard"]
         var positionals: [String] = []
         var options: [String: String] = [:]
         var flags = Set<String>()
@@ -86,7 +86,7 @@ struct HistoryResult: Encodable {
 
 enum AgentCLI {
     static let version = "0.3.0"
-    private static let commands: Set<String> = ["doctor", "windows", "capture", "record", "ocr", "edit", "history", "table-export", "help", "version"]
+    private static let commands: Set<String> = ["doctor", "windows", "capture", "record", "ocr", "edit", "history", "table-export", "table-shot", "help", "version"]
 
     static func handles(_ arguments: [String]) -> Bool {
         let arguments = Array(arguments.dropFirst())
@@ -102,7 +102,7 @@ enum AgentCLI {
     private static let legacyDiagnostics: Set<String> = [
         "--render-sample", "--list-windows", "--ocr-sample", "--ocr-small-smoke", "--project-smoke", "--safety-smoke",
         "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke", "--text-smoke",
-        "--gif-smoke", "--recording-writer-smoke", "--audio-writer-smoke", "--audio-mixer-smoke", "--audio-correctness-smoke", "--audio-timestamp-smoke", "--microphone-lifecycle-smoke", "--segmented-recording-smoke", "--segmented-export-smoke", "--segmented-early-stop-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke"
+        "--gif-smoke", "--recording-writer-smoke", "--audio-writer-smoke", "--audio-mixer-smoke", "--audio-correctness-smoke", "--audio-timestamp-smoke", "--microphone-lifecycle-smoke", "--segmented-recording-smoke", "--segmented-export-smoke", "--segmented-early-stop-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke", "--table-shot-smoke"
     ]
 
     static func run(_ arguments: [String]) {
@@ -165,6 +165,9 @@ enum AgentCLI {
             try await AgentImageCommands.edit(arguments)
         case "table-export":
             try await AgentTableExportCommands.run(arguments)
+        case "table-shot":
+            try requireNoExtraPositionals(arguments, allowed: 1)
+            try await AgentTableShotCommands.run(arguments)
         default:
             throw CLIError.usage("未知命令：\(arguments.command ?? "")。请使用 --help 查看可用命令。")
         }
@@ -244,6 +247,7 @@ enum AgentCLI {
       snapflow edit <image|snapflow> --operations <json> --output <png|jpg> --json
       snapflow history --json
       snapflow table-export <public-feishu-view-url> --output <new-directory> [--dry-run] --json
+      snapflow table-shot (--clipboard | --input <md|csv>) [--layout banded|full|both] [--band-width <560...2400>] --output <png> [--dry-run] [--overwrite] --json
 
     通用选项：
       --json              输出机器可读 JSON
@@ -258,7 +262,8 @@ enum AgentCLI {
     CLI 默认静音；麦克风/混音需要先在 App 中授权，CLI 不弹权限框。GIF 永远无声。
     分钟录制每 300 秒分段并生成 <名称>.timeline.json；60/120 分钟能力须以实际验收为准。
     超过 1 分钟的实验验收需显式加 --allow-experimental-duration；普通菜单暂不开放更长时长。
-    CLI 不上传、不删除、不发消息、不修改剪贴板；缺权限时返回 PERMISSION_REQUIRED。
+    CLI 不上传、不删除、不发消息、从不写剪贴板；仅 table-shot 显式加 --clipboard 时只读剪贴板表格，其余命令不读剪贴板。缺权限时返回 PERMISSION_REQUIRED。
+    table-shot 把表格文本或剪贴板表格渲染成分带可读图（默认）或整宽原图，无需屏幕录制权限；--layout both 输出 <前缀>-banded.png 与 <前缀>-full.png。
     高级编辑通过 --operations 的 JSON 文件提供，这是确定性原始操作入口。
     """
 }

@@ -1,13 +1,13 @@
 ---
 name: snapflow
-description: Use when a user asks to capture the Mac screen or a specific window with SnapFlow, record a time-bounded MP4/GIF, perform local OCR, export a public Feishu table with attachments, apply deterministic annotations, or edit a .snapflow project through the repository CLI.
+description: Use when a user asks to capture the Mac screen or a specific window with SnapFlow, record a time-bounded MP4/GIF, perform local OCR, export a public Feishu table with attachments, apply deterministic annotations, edit a .snapflow project, or render clipboard/Markdown/CSV tables into banded or full-width table images through the repository CLI.
 ---
 
 # SnapFlow
 
 ## 核心约定
 
-使用仓库内的 `bin/snapflow`，不要依赖鼠标坐标模拟。它复用 SnapFlow 的真实截图、Vision OCR 和渲染引擎，不需要 MCP。普通截图、录屏和 OCR 不需要网络；`table-export` 只在用户明确要求时访问给定公开飞书链接。
+使用仓库内的 `bin/snapflow`，不要依赖鼠标坐标模拟。它复用 SnapFlow 的真实截图、Vision OCR 和渲染引擎，不需要 MCP。普通截图、录屏、OCR 和 `table-shot` 不需要网络；`table-export` 只在用户明确要求时访问给定公开飞书链接。
 
 把下面的路径替换为实际仓库位置，只设置一次：
 
@@ -29,13 +29,13 @@ SNAPFLOW="/absolute/path/to/snapflow/bin/snapflow"
 
 ## 安全边界
 
-只在当前用户任务中截图，不做后台监控。只有用户明确要求录屏时才执行 `record`，必须给出 1–120 秒的固定时长；只有明确要求分钟录制时才使用 `--duration-minutes`，不得启动无限录制或后台定时录制。超过 1 分钟的实验验收必须得到用户明确同意，并加 `--allow-experimental-duration`；当前仅允许 30 分钟验收，结果带 `experimental:true`，不得把它当作已开放的长录制能力，60/120 分钟会被拒绝。CLI 默认 `--audio none`，GIF 永远无声；只有用户明确选择时才使用 `system`、`microphone` 或 `mix`，麦克风/混音需要先在 App 中授权，CLI 不弹权限框。分钟录制每 300 秒分段并写出 timeline.json，取消不发布完整文件，部分结果只保留在明确的 partial 目录。不上传、不删除、不发消息、不修改剪贴板。默认不覆盖文件；只有用户明确允许时才添加 `--overwrite`。需要确认参数或输出路径时使用 `--dry-run`。历史路径也可能敏感，只在用户要求时调用 `history --json`。
+只在当前用户任务中截图，不做后台监控。只有用户明确要求录屏时才执行 `record`，必须给出 1–120 秒的固定时长；只有明确要求分钟录制时才使用 `--duration-minutes`，不得启动无限录制或后台定时录制。超过 1 分钟的实验验收必须得到用户明确同意，并加 `--allow-experimental-duration`；当前仅允许 30 分钟验收，结果带 `experimental:true`，不得把它当作已开放的长录制能力，60/120 分钟会被拒绝。CLI 默认 `--audio none`，GIF 永远无声；只有用户明确选择时才使用 `system`、`microphone` 或 `mix`，麦克风/混音需要先在 App 中授权，CLI 不弹权限框。分钟录制每 300 秒分段并写出 timeline.json，取消不发布完整文件，部分结果只保留在明确的 partial 目录。不上传、不删除、不发消息、从不写剪贴板；仅 `table-shot` 显式加 `--clipboard` 时只读剪贴板表格，其余命令不读剪贴板。默认不覆盖文件；只有用户明确允许时才添加 `--overwrite`。需要确认参数或输出路径时使用 `--dry-run`。历史路径也可能敏感，只在用户要求时调用 `history --json`。
 
 滚动截图只能由用户在 App 菜单“滚动截图…”中明确启动。默认由用户手动滚动并点击“下一屏”；不要替用户开启自动滚动，CLI 也不提供滚动命令。
 
 `table-export` 首版只接受 `https://my.feishu.cn/share/base/view/<shareToken>` 公开链接。它使用独立非持久 WebKit 会话，不读取已有浏览器 Cookie，不输出隐藏字段或附件解密参数。输出必须是全新目录，不支持 `--overwrite`；任一记录或附件失败都不发布目录。不要把该连接器说成通用网页或私有文档导出。
 
-## 五个示例
+## 六个示例
 
 ### 1. 发现窗口并截图
 
@@ -103,6 +103,18 @@ EXPORT_DIR="$PWD/feishu-table"
 ```
 
 检查结果中的 `rowCount`、`columnCount`、`attachmentCount`、PNG 尺寸和文件 SHA256。解析 `table.json` 核对原始记录、可见列、链接及附件相对路径；回读 `table.csv`，并用图片工具目验 `table.png` 的首尾行、最右列和附件。任一数量不符或附件无法解码都不要称为完成。`attachments/` 包含解密后的原始图片，`table.json` 不包含密钥或 nonce。
+
+### 6. 剪贴板或表格文本生成分带图（table-shot）
+
+把剪贴板里复制好的表格（网页/飞书/Excel 的 HTML 表格、Markdown 管道表、TSV、CSV）渲染成图片。不需要屏幕录制权限，不会写入剪贴板：
+
+```bash
+"$SNAPFLOW" table-shot --clipboard --layout banded --output "$PWD/clip-table.png" --dry-run --json
+"$SNAPFLOW" table-shot --clipboard --layout banded --output "$PWD/clip-table.png" --json
+"$SNAPFLOW" table-shot --input "$PWD/table.md" --layout both --band-width 1160 --output "$PWD/table.png" --json
+```
+
+`--clipboard` 与 `--input` 必须二选一。`--layout` 可选 `banded`（默认，横向按 `--band-width` 分带并重复首列锚点）、`full`（单张整宽原图）或 `both`（同时生成 `<前缀>-banded.png` 和 `<前缀>-full.png`）。`--band-width` 为 560–2400 整数，默认 1160。表格限制为 2–100 列、至少 1 行非空数据（超过 5000 行截断）。剪贴板或文件无表格时返回退出码 2 `INVALID_INPUT`；输入文件不存在返回 4 `NOT_FOUND`；输出已存在返回 6 `OUTPUT_EXISTS`（只有用户明确允许才加 `--overwrite`）。生成后用图片读取工具查看返回的 `outputs[].path` 与尺寸。
 
 ## 常见问题
 

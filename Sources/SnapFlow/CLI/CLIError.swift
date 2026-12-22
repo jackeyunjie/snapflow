@@ -73,6 +73,14 @@ enum CLIError: Error, Equatable {
             case .captureFailed(let message): return .captureFailed(message)
             }
         }
+        if let error = error as? TableSnapshotError {
+            switch error {
+            case .noTableInClipboard, .invalidTable:
+                return .invalidInput(error.localizedDescription)
+            case .renderFailed:
+                return .captureFailed(error.localizedDescription)
+            }
+        }
         if let error = error as? OCRError {
             switch error {
             case .noText(let width, let height, let attempts):

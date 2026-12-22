@@ -115,6 +115,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("全屏截图", action: #selector(captureFullscreen), key: "2"))
         menu.addItem(menuItem("窗口截图", action: #selector(captureWindow), key: "3"))
         menu.addItem(menuItem("打开剪贴板图片", action: #selector(openClipboard), key: "4"))
+        menu.addItem(menuItem("剪贴板表格出分带图", action: #selector(tableFromClipboardBanded), key: "5"))
+        menu.addItem(menuItem("剪贴板表格出整宽图", action: #selector(tableFromClipboardFull), key: ""))
         menu.addItem(menuItem("录制当前显示器…", action: #selector(recordScreen), key: ""))
         menu.addItem(menuItem("滚动截图…", action: #selector(captureScrolling), key: ""))
         menu.addItem(.separator())
@@ -215,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         register(2, UInt32(kVK_ANSI_2), "全屏截图") { [weak self] in self?.captureFullscreen() }
         register(3, UInt32(kVK_ANSI_3), "窗口截图") { [weak self] in self?.captureWindow() }
         register(4, UInt32(kVK_ANSI_4), "打开剪贴板图片") { [weak self] in self?.openClipboard() }
+        register(5, UInt32(kVK_ANSI_5), "剪贴板表格出分带图") { [weak self] in self?.tableFromClipboardBanded() }
         if !failed.isEmpty {
             showError(CaptureError.captureFailed("这些全局快捷键未能注册：\(failed.joined(separator: "、"))。请改用菜单栏，或检查快捷键冲突。"))
         }
@@ -307,7 +310,50 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             importImage(image)
             return
         }
-        showError(CaptureError.captureFailed("剪贴板里没有可打开的图片。"))
+        if hasPotentialClipboardTable() {
+            renderClipboardTable(layout: .banded)
+            return
+        }
+        showError(CaptureError.captureFailed("剪贴板里没有可打开的图片，也没有识别到表格文本。"))
+    }
+
+    @objc private func tableFromClipboardBanded() {
+        renderClipboardTable(layout: .banded)
+    }
+
+    @objc private func tableFromClipboardFull() {
+        renderClipboardTable(layout: .full)
+    }
+
+    private func hasPotentialClipboardTable() -> Bool {
+        let pb = NSPasteboard.general
+        if let text = pb.string(forType: .string), TableGridParser.parseText(text) != nil {
+            return true
+        }
+        if let html = pb.string(forType: .html), html.localizedCaseInsensitiveContains("<table") {
+            return true
+        }
+        if let data = pb.data(forType: .html), let text = String(data: data, encoding: .utf8), text.localizedCaseInsensitiveContains("<table") {
+            return true
+        }
+        return false
+    }
+
+    private func renderClipboardTable(layout: TableSnapshotLayout) {
+        quickAccess.close()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let model = try await ClipboardTableLoader().loadFromPasteboard()
+                let renderer = TableSnapshotRenderer()
+                let rendered = try await renderer.render(model: model, layout: layout)
+                let item = try CaptureStore.shared.save(image: rendered.image, source: .clipboard)
+                withExtendedLifetime(renderer) {}
+                self.quickAccess.show(item: item)
+            } catch {
+                self.showError(error)
+            }
+        }
     }
 
     private func importImage(_ image: NSImage) {

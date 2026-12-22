@@ -2,23 +2,23 @@
 
 一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。
 
-当前公开试用版为 **`v0.3.0-beta.4` 内测版**（Pre-release），不是完整功能平替。代码仓库公开，提供 Mac beta DMG；Apple Developer ID 正式签名和公证仍待补齐。
+当前公开试用版为 **`v0.3.0-beta.5` 内测版**（Pre-release），不是完整功能平替。代码仓库公开，提供 Mac beta DMG；Apple Developer ID 正式签名和公证仍待补齐。
 
-`0.3.0-beta.4` 包含飞书风格框选标注工具条（✓ 鼠标确认）、新设计的应用图标与可切换的 Dock 图标、小图 OCR 增强、多行字体编辑、有声/无声录屏、取消与再次录制、分钟窗口提前停止保留 partial、滚动截图、飞书公开多维表格结构化导出，并提供 Windows 原生里程碑源码。`0.3.0-beta.1` 开发分支的能力与证据作为历史记录保留。Windows 分支的真机结果仍以其自身验收记录为准。
+`0.3.0-beta.5` 在 `0.3.0-beta.4` 基础上新增「剪贴板表格一键出分带图」：不改写剪贴板、不依赖屏幕录制权限，按 `⌃⌥5` 即可把剪贴板表格渲染为分带可读图，并提供 `table-shot` Agent CLI 子命令。`0.3.0-beta.4` 包含飞书风格框选标注工具条（✓ 鼠标确认）、新设计的应用图标与可切换的 Dock 图标、小图 OCR 增强、多行字体编辑、有声/无声录屏、取消与再次录制、分钟窗口提前停止保留 partial、滚动截图、飞书公开多维表格结构化导出，并提供 Windows 原生里程碑源码。`0.3.0-beta.1` 开发分支的能力与证据作为历史记录保留。Windows 分支的真机结果仍以其自身验收记录为准。
 
 ## 下载试用（普通用户推荐）
 
 **Mac（Apple Silicon，macOS 14+）**
 
-1. 打开 [0.3.0 Beta 4 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.4)。
-2. 下载 `SnapFlow-0.3.0-beta.4.dmg`。
+1. 打开 [0.3.0 Beta 5 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.5)。
+2. 下载 `SnapFlow-0.3.0-beta.5.dmg`（可选下载 `.sha256` 用 `shasum -a 256 -c` 核对完整性）。
 3. 打开 DMG，把 SnapFlow 拖进“应用程序”文件夹，然后从“应用程序”或“启动台”启动。
 4. 首次启动若提示“无法验证开发者”：在“应用程序”里右键 SnapFlow 选“打开”，在弹窗中再点“打开”（这是 macOS 内置的未公证应用确认方式，无需执行任何终端命令）。
 5. 按 `⌃⌥1` 框选区域，按自己的意愿允许“屏幕录制”权限；框选后可直接用下方工具条标注，再点蓝色「✓ 完成」。
 
 **Windows（预览版，独立分支构建）**
 
-- 见 [Windows 0.1.0 Preview 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.1.0-windows-preview)。Windows 预览版与 Mac `0.3.0-beta.4` 版本节奏独立，以各 Release 说明为准。
+- 见 [Windows 0.1.0 Preview 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.1.0-windows-preview)。Windows 预览版与 Mac `0.3.0-beta.5` 版本节奏独立，功能暂不含本版 Mac 的剪贴板表格分带图等新能力，以各 Release 说明为准。
 
 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证。如果遇到其他安全拦截提示或权限异常，请把完整提示截图和 macOS 版本发到 Issues。
 
@@ -34,8 +34,15 @@
 - 美化与导出：裁切、渐变背景、留白、圆角、阴影、PNG/JPEG。
 - `.snapflow` 可编辑项目，可通过 macOS 文件关联重新打开。
 - Vision 本机中英文 OCR；可复制文本，或把图片和 OCR 文本同时放入剪贴板交给 AI。
-- 默认快捷键：区域 `⌃⌥1`、全屏 `⌃⌥2`、窗口 `⌃⌥3`、打开剪贴板图片 `⌃⌥4`。
+- 默认快捷键：区域 `⌃⌥1`、全屏 `⌃⌥2`、窗口 `⌃⌥3`、打开剪贴板图片 `⌃⌥4`、剪贴板表格出分带图 `⌃⌥5`。
+- 剪贴板表格一键出图（`0.3.0-beta.5` 起）：按 `⌃⌥5` 或菜单栏「剪贴板表格出分带图」把剪贴板表格渲染成横向分带长图，每个分带自动重复第 1 列作为锚点列；菜单栏「剪贴板表格出整宽图」输出完整一张原宽图。支持网页/飞书/Excel 表格复制的 HTML `<table>`（跳过隐藏表格、隐藏行列与隐藏单元格，保留单元格内换行，按浏览器实际渲染位置对齐 `colspan`/`rowspan`，自动选最大顶层表格、首行作表头）、Markdown 管道表格（支持 `\|` 转义）、TSV 和 CSV（支持引号转义）。要求 2–100 列、至少 1 行非空数据（超过 5000 行截断），缺列自动补空。剪贴板没有图片但识别到表格时，按 `⌃⌥4` 也会自动生成分带图。生成结果进入本地历史并弹出 Quick Access 悬浮卡，可直接复制、另存、编辑或钉图。
 - 内置示例图，未授予截图权限时也能使用编辑器。
+
+## 0.3.0-beta.5 内测版新增
+
+- 剪贴板表格一键出分带图：新增全局快捷键 `⌃⌥5`、菜单栏「剪贴板表格出分带图」与「剪贴板表格出整宽图」，以及 `⌃⌥4` 在无剪贴板图片但有表格时的自动回退。
+- 新增 `TableGridParser` / `ClipboardTableLoader` / `TableSnapshotRenderer`：先尝试非持久 WebKit 提取剪贴板 HTML 中最大的 `<table>`（跳过隐藏整表/隐藏行/隐藏单元格，用 `innerText` 保留 `<br>` 换行，按浏览器渲染矩形位置对齐 `rowspan`/`colspan`），失败回退解析纯文本 Markdown 管道表、TSV、CSV；输出 2 倍 Retina 清晰度 PNG（超大图自动等比缩放像素预算）。
+- 新增 Agent CLI `table-shot`（支持 `--clipboard` 或 `--input`、`--layout banded|full|both`、`--band-width`、`--dry-run`、`--overwrite`）与 `--table-shot-smoke` 诊断。
 
 ## 0.3.0-beta.4 内测版新增（相对 0.2.0-beta.1）
 
@@ -48,7 +55,7 @@
 
 ## 明确未包含
 
-公开 `v0.3.0-beta.4` 已包含上述内测能力；旧公开版 `v0.2.0-beta.1` 不包含。当前版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Apple Developer ID 正式签名、公证、30 分钟完整录屏验收和 Windows 新版真机回归仍待完成。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
+公开 `v0.3.0-beta.5` 已包含上述内测能力（不含飞书 `table-export --layout` 与横向像素拼接）；旧公开版 `v0.2.0-beta.1` 不包含。当前版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Apple Developer ID 正式签名、公证、30 分钟完整录屏验收和 Windows 新版真机回归仍待完成。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
 
 ## 构建
 
@@ -86,20 +93,23 @@ open dist/SnapFlow.app
 ./bin/snapflow history --json
 ./bin/snapflow table-export "https://my.feishu.cn/share/base/view/<shareToken>" --output ./feishu-table --dry-run --json
 ./bin/snapflow table-export "https://my.feishu.cn/share/base/view/<shareToken>" --output ./feishu-table --json
+./bin/snapflow table-shot --clipboard --layout banded --output ./clipboard-table.png --json
+./bin/snapflow table-shot --input ./table.md --layout both --band-width 1160 --output ./table.png --json
 ```
 
 - `bin/snapflow` 可从任意当前目录调用；缺少构建产物或源码发生变化时会自动重建，日志写 stderr。
 - 成功结果写 stdout，错误 JSON 写 stderr；退出码 0–7 分别表达成功、输入、权限、对象不存在、捕获/编码、输出已存在和 OCR 无文字。
 - `--dry-run` 只验证执行计划，不截图、录屏或写文件；默认拒绝覆盖，只有明确指定 `--overwrite` 才替换输出。`table-export` 例外：输出必须是全新目录，首版不支持 `--overwrite`，dry-run 不访问网络。
 - `table-export` 仅在用户明确要求时访问给定公开链接，输出完整 PNG、CSV、JSON 和附件；任一记录或附件失败都不发布目录。飞书页面内部接口可能变化，连接器失败时应返回错误而不是空白结果。
+- `table-shot` 把表格渲染成 PNG，无需屏幕录制权限、不启动菜单栏或热键、不写剪贴板：必须二选一传 `--clipboard`（显式只读剪贴板表格）或 `--input <UTF-8 文件>`（Markdown / TSV / CSV）。`--layout` 支持 `banded`（默认）、`full`、`both`；`both` 时 `--output` 作路径前缀，写出 `<前缀>-banded.png` 和 `<前缀>-full.png`，否则 `--output` 必须是 `.png` 文件。`--band-width` 为 560–2400 整数，默认 1160。支持 `--dry-run`（只输出计划 JSON，不渲染不写文件）和默认防覆盖（`--overwrite` 才覆盖）。剪贴板或文件里没有表格时返回退出码 2（`INVALID_INPUT`），输入文件不存在返回退出码 4（`NOT_FOUND`），输出已存在返回退出码 6（`OUTPUT_EXISTS`），渲染失败返回退出码 5。
 - `record` 仅在用户明确要求后启动，时长 1–120 秒，输出 `.mp4` 或 `.gif`；帧率 1–30、GIF 宽度 160–1920，默认 12 fps 与 960 像素。CLI 默认 `--audio none`，MP4 可选 `system`、`microphone`、`mix`；GIF 只允许 `none`。麦克风/混音须先在 App 授权，CLI 不弹权限框。
 - `record --duration-minutes N` 只支持 MP4，按 300 秒分段并原生合流，同时输出 `timeline.json`；CLI 系统音频已实测 1 分钟及首个完整 300 秒分段（5 分钟范围）。按用户要求停止 30 分钟长测且未发布完整输出，不宣称 30 分钟全程通过；60/120 分钟不开放。实验标记只允许 30 分钟验收用途，结果带 `experimental:true`。`--duration` 与 `--duration-minutes` 互斥；不提供无限录制。
 - `doctor.result.displays` 返回平台显示器 ID、全局物理几何、缩放比例和主屏标记；Mac 使用 CGDisplayID，不能照抄 Windows 的显示器序号。
 - 滚动截图从 App 菜单“滚动截图…”明确启动，由用户控制选区、滚动与完成；CLI 不提供滚动或自动滚屏命令。
-- CLI 不自动请求权限、不启动菜单栏或热键、不修改剪贴板；缺权限时返回 `PERMISSION_REQUIRED`，由用户打开 App 授权。
+- CLI 不自动请求权限、不启动菜单栏或热键、从不写剪贴板（仅 `table-shot` 显式加 `--clipboard` 时只读剪贴板表格，其余命令不读剪贴板）；缺权限时返回 `PERMISSION_REQUIRED`，由用户打开 App 授权。
 - 编辑操作支持样式、箭头、矩形、椭圆、文字、序号、高亮、画笔、像素化和裁切；坐标为图像像素、顶部原点。
 
-给 Agent 的操作流程和五个示例见 `skills/snapflow/SKILL.md`。该 Skill 只使用仓库内 CLI，不上传、不删除、不发消息、不做后台监控；整表导出只访问用户明确给出的公开链接。
+给 Agent 的操作流程和六个示例见 `skills/snapflow/SKILL.md`。该 Skill 只使用仓库内 CLI，不上传、不删除、不发消息、不做后台监控；整表导出只访问用户明确给出的公开链接。
 
 ## 使用
 
@@ -138,6 +148,7 @@ open dist/SnapFlow.app
 .build/debug/SnapFlow --diagnostic-error-smoke
 .build/debug/SnapFlow --table-export-smoke
 .build/debug/SnapFlow --table-export-web-smoke
+.build/debug/SnapFlow --table-shot-smoke
 .build/debug/SnapFlow --safety-smoke
 .build/debug/SnapFlow --keyboard-smoke
 
@@ -236,6 +247,7 @@ SNAPFLOW_HOME="$PWD/Artifacts/ui-output" .build/debug/SnapFlow --scroll-sample
 - `ScreenRecorder` / `VideoFrameWriter` / `GIFEncoder`：有边界的本机 MP4/GIF 录制、时间轴和编码。
 - `ScrollCaptureController` / `ScrollStitcher`：固定选区、手动/显式自动滚动、空间分块拼接与安全拒绝。
 - `WebTableExporter` / `TableExportOutput` / `Resources/FeishuPublicTable.js`：独立公开网页会话、结构化记录与附件提取、整表快照及安全目录发布。
+- `TableGridParser` / `ClipboardTableLoader` / `TableSnapshotRenderer`：剪贴板 HTML 表格与 Markdown/TSV/CSV 文本解析、分带/整宽 HTML 排版与 WebKit 高清快照。
 - `windows/SnapFlow.Windows/`：独立 .NET 8 WinForms 实现，真机结果以 Windows 环境验收记录为准，不由 Mac 结果代偿。
 - `AppDelegate` / `HotKeyService`：菜单栏、文件关联、快捷键和权限恢复。
 

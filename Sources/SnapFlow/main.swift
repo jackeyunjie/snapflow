@@ -949,4 +949,13 @@ if CommandLine.arguments.contains("--table-export-web-smoke") {
     }
 }
 
+if CommandLine.arguments.contains("--table-shot-smoke") {
+    do {
+        try TableSnapshotDiagnostics.runSmoke()
+    } catch {
+        FileHandle.standardError.write("table-shot smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+        exit(2)
+    }
+}
+
 application.run()
