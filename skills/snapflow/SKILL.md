@@ -20,7 +20,7 @@ SNAPFLOW="/absolute/path/to/snapflow/bin/snapflow"
 ## 工作顺序
 
 1. 执行 `"$SNAPFLOW" doctor --json`。检查 `screenRecordingGranted`；为 `false` 时停止截图，请用户打开 SnapFlow 完成授权，不要循环重试或自动打开系统设置。
-2. 需要窗口截图时执行 `"$SNAPFLOW" windows list --json`，根据用户指定的应用和标题选择 `windowID`。ID 可能过期，失败就重新读取列表，不要猜测。
+2. 需要窗口截图时执行 `"$SNAPFLOW" windows list --json`，根据用户指定的应用和标题选择 `windowID`（如要截微信，可直接在 `items` 里找 `application` 为 `微信` 或 `WeChat`、`title` 为 `微信` 的主窗口项）。`windows list` 会列出**其他桌面空间（Space）或被遮挡**的真实主窗口；`capture --mode window --window-id <id>` 会**自动激活对应 App、切到该窗口所在桌面并置前稳定后抓取完整窗口**，因此你可以直接完成跨桌面窗口截图，无需请用户先手动切换窗口。`windowID` 可能过期，失败时重新读列表重试一次，不要写死旧 ID。
 3. 在用户明确要求的范围内截图。输出到新文件，先查看返回的绝对路径、像素尺寸和 SHA256。
 4. 用图片读取工具查看结果，再按需执行本机 OCR 或 JSON 编辑。坐标使用图像像素、顶部原点；操作按数组顺序执行，裁切会影响后续坐标空间。
 5. 返回输出路径、尺寸和校验值；敏感内容只在当前用户任务中处理。

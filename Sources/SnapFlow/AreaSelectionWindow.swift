@@ -1,5 +1,10 @@
 import AppKit
 
+struct AreaWindowHint: Equatable {
+    let rect: CGRect
+    let label: String
+}
+
 struct AreaSelectionResult {
     let image: NSImage
     let region: CGRect
@@ -7,15 +12,27 @@ struct AreaSelectionResult {
 
 final class AreaSelectionWindow: NSPanel {
     private let selectionView: AreaSelectionView
+    private var currentImage: NSImage
+    private let onRefreshBackground: (() async -> NSImage?)?
+    private let onPickOtherWindow: (() -> Void)?
+    private var spaceObserver: NSObjectProtocol?
+    private var spaceRefreshTask: Task<Void, Never>?
 
     init(
         screen: NSScreen,
         image: NSImage,
         preferScrollCapture: Bool = false,
+        initialSelection: CGRect? = nil,
+        windowHints: [AreaWindowHint] = [],
         onScrollCapture: ((CGRect) -> Void)? = nil,
+        onPickOtherWindow: (() -> Void)? = nil,
+        onRefreshBackground: (() async -> NSImage?)? = nil,
         completion: @escaping (AreaSelectionResult?) -> Void
     ) {
-        selectionView = AreaSelectionView(image: image)
+        currentImage = image
+        self.onRefreshBackground = onRefreshBackground
+        self.onPickOtherWindow = onPickOtherWindow
+        selectionView = AreaSelectionView(image: image, initialSelection: initialSelection, windowHints: windowHints, onPickOtherWindow: onPickOtherWindow)
         super.init(
             contentRect: screen.frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -30,16 +47,16 @@ final class AreaSelectionWindow: NSPanel {
         hasShadow = false
         acceptsMouseMovedEvents = true
         contentView = selectionView
-        let buildResult: (CGRect, ((NSImage, CGRect) -> NSImage)?) -> AreaSelectionResult? = { rect, transform in
-            let scaleX = image.size.width / screen.frame.width
-            let scaleY = image.size.height / screen.frame.height
+        let buildResult: (CGRect, ((NSImage, CGRect) -> NSImage)?) -> AreaSelectionResult? = { [weak self] rect, transform in
+            guard let current = self?.currentImage, let source = current.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            let scaleX = current.size.width / screen.frame.width
+            let scaleY = current.size.height / screen.frame.height
             let crop = CGRect(
                 x: (rect.minX * scaleX).rounded(.down),
                 y: (rect.minY * scaleY).rounded(.down),
                 width: (rect.width * scaleX).rounded(),
                 height: (rect.height * scaleY).rounded()
             ).integral
-            guard let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             let boundedCrop = crop.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
             guard !boundedCrop.isEmpty, let cropped = source.cropping(to: boundedCrop) else { return nil }
             let croppedImage = NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
@@ -75,6 +92,42 @@ final class AreaSelectionWindow: NSPanel {
         NSApp.activate(ignoringOtherApps: true)
         makeKeyAndOrderFront(nil)
         makeFirstResponder(selectionView)
+        registerSpaceObserverIfNeeded()
+    }
+
+    override func close() {
+        spaceRefreshTask?.cancel()
+        spaceRefreshTask = nil
+        if let obs = spaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(obs)
+            spaceObserver = nil
+        }
+        super.close()
+    }
+
+    func updateBackgroundImage(_ newImage: NSImage) {
+        currentImage = newImage
+        selectionView.resetForNewDesktopBackground(newImage)
+    }
+
+    private func registerSpaceObserverIfNeeded() {
+        guard onRefreshBackground != nil, spaceObserver == nil else { return }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.spaceRefreshTask?.cancel()
+            self.spaceRefreshTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 550_000_000)
+                guard let self, !Task.isCancelled, self.isVisible, let refresh = self.onRefreshBackground else { return }
+                if let newImage = await refresh() {
+                    guard !Task.isCancelled, self.isVisible else { return }
+                    self.updateBackgroundImage(newImage)
+                }
+            }
+        }
     }
 }
 
@@ -84,6 +137,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         case create
         case move
         case resize(Int)
+        case windowTap
     }
 
     private enum ToolbarAction: Equatable {
@@ -108,7 +162,13 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
     private static let accent = NSColor(calibratedRed: 0.2, green: 0.439, blue: 1.0, alpha: 1)
     private let tools: [AnnotationKind] = [.select, .rectangle, .ellipse, .arrow, .pencil, .pixelate, .text, .counter]
     private let barSize = CGSize(width: 459, height: 42)
-    private let image: NSImage
+    private var image: NSImage
+    private let windowHints: [AreaWindowHint]
+    private let onPickOtherWindow: (() -> Void)?
+    private var hoveredWindowHint: AreaWindowHint?
+    private var hintCycleIndex: Int = -1
+    private var pendingWindowTapRect: CGRect?
+    private var hintPillRect = CGRect.zero
     private var activeTool: AnnotationKind = .select
     private var annotations: [Annotation] = []
     private var activeDrawingID: UUID?
@@ -127,14 +187,38 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
     var onScrollCapture: ((CGRect?) -> Void)?
     var preferScrollOnConfirm = false
 
-    init(image: NSImage) {
+    init(image: NSImage, initialSelection: CGRect? = nil, windowHints: [AreaWindowHint] = [], onPickOtherWindow: (() -> Void)? = nil) {
         self.image = image
+        self.windowHints = windowHints
+        self.onPickOtherWindow = onPickOtherWindow
+        self.selection = initialSelection
         super.init(frame: .zero)
         setAccessibilityEnabled(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("区域截图选择层")
-        setAccessibilityHelp("拖拽框选；下方工具条可标注或点击长截图（快捷键 L）自动滚动生成长图；点击蓝色 ✓ 按钮或按 Enter 完成，Esc 取消")
+        setAccessibilityHelp("拖拽框选；鼠标悬停点击选窗口或按 Tab 切换窗口；按 W 选其他窗口；下方工具条可标注或点击长截图（快捷键 L）生成长图；点 ✓ 或 Enter 完成，Esc 取消")
+        if initialSelection != nil {
+            refreshToolTips()
+        }
         updateAccessibility()
+    }
+
+    func resetForNewDesktopBackground(_ newImage: NSImage) {
+        if let tf = textField {
+            tf.removeFromSuperview()
+            textField = nil
+        }
+        image = newImage
+        selection = nil
+        annotations.removeAll()
+        hoveredButton = nil
+        hoveredWindowHint = nil
+        hintCycleIndex = -1
+        pendingWindowTapRect = nil
+        operation = .none
+        refreshToolTips()
+        updateAccessibility()
+        needsDisplay = true
     }
 
     required init?(coder: NSCoder) { nil }
@@ -172,16 +256,34 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         NSColor.black.withAlphaComponent(0.48).setFill()
         bounds.fill()
 
-        let hint = "拖拽框选 · 选工具直接在图上标注 · 点 ✓ 或按 Enter 完成 · Esc 取消"
+        let hint = onPickOtherWindow != nil
+            ? "拖拽框选 · 悬停点击选窗口 · Tab 切换窗口 · 按 W 或点此处选其他窗口（含跨桌面微信） · Esc 取消"
+            : "拖拽框选 · 选工具直接在图上标注 · 点 ✓ 或按 Enter 完成 · Esc 取消"
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 13, weight: .medium),
             .foregroundColor: NSColor.white
         ]
         let text = NSAttributedString(string: hint, attributes: attributes)
-        let pill = CGRect(x: (bounds.width - text.size().width - 36) / 2, y: 20, width: text.size().width + 36, height: 38)
+        let pill = CGRect(x: max(8, (bounds.width - text.size().width - 36) / 2), y: 20, width: min(bounds.width - 16, text.size().width + 36), height: 38)
+        hintPillRect = pill
         NSColor.black.withAlphaComponent(0.68).setFill()
         NSBezierPath(roundedRect: pill, xRadius: 19, yRadius: 19).fill()
         text.draw(at: CGPoint(x: pill.minX + 18, y: pill.minY + 10))
+
+        if selection == nil, let hintWin = hoveredWindowHint {
+            Self.accent.setStroke()
+            let p = NSBezierPath(rect: hintWin.rect)
+            p.lineWidth = 2.5
+            p.stroke()
+            let tag = NSAttributedString(string: "\(hintWin.label) · 点击选中此窗口", attributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
+                .foregroundColor: NSColor.white
+            ])
+            let tagRect = CGRect(x: max(4, hintWin.rect.minX), y: max(4, hintWin.rect.minY - 28), width: tag.size().width + 16, height: 24)
+            Self.accent.setFill()
+            NSBezierPath(roundedRect: tagRect, xRadius: 5, yRadius: 5).fill()
+            tag.draw(at: CGPoint(x: tagRect.minX + 8, y: tagRect.minY + 4))
+        }
 
         guard let selection else {
             return
@@ -573,6 +675,10 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         window?.makeFirstResponder(self)
         commitActiveText()
         let point = convert(event.locationInWindow, from: nil)
+        if let cb = onPickOtherWindow, hintPillRect.insetBy(dx: -4, dy: -4).contains(point) {
+            cb()
+            return
+        }
         if let selection, toolbarLayout(for: selection).rect.contains(point) {
             if let button = toolbarButtons(for: selection).first(where: { $0.rect.contains(point) }) {
                 switch button.action {
@@ -592,6 +698,13 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         }
 
         guard let selection else {
+            if let hit = windowHints.first(where: { $0.rect.contains(point) }) {
+                dragOrigin = point
+                initialSelection = hit.rect
+                pendingWindowTapRect = hit.rect
+                operation = .windowTap
+                return
+            }
             startCreating(at: point)
             return
         }
@@ -677,6 +790,17 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         switch operation {
         case .none:
             return
+        case .windowTap:
+            guard hypot(point.x - dragOrigin.x, point.y - dragOrigin.y) > 4 else { return }
+            pendingWindowTapRect = nil
+            annotations.removeAll()
+            selection = CGRect(
+                x: min(dragOrigin.x, point.x),
+                y: min(dragOrigin.y, point.y),
+                width: abs(point.x - dragOrigin.x),
+                height: abs(point.y - dragOrigin.y)
+            )
+            operation = .create
         case .create:
             selection = CGRect(
                 x: min(dragOrigin.x, point.x),
@@ -699,6 +823,17 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if case .windowTap = operation {
+            if let r = pendingWindowTapRect {
+                selection = r
+                refreshToolTips()
+            }
+            pendingWindowTapRect = nil
+            operation = .none
+            updateAccessibility()
+            needsDisplay = true
+            return
+        }
         if let activeDrawingID, let index = annotations.firstIndex(where: { $0.id == activeDrawingID }) {
             let annotation = annotations[index]
             if annotation.kind != .pencil,
@@ -725,6 +860,16 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             hoveredButton = nil
             needsDisplay = true
         }
+        if selection == nil {
+            let nextHint = windowHints.first(where: { $0.rect.contains(point) })
+            if nextHint != hoveredWindowHint {
+                hoveredWindowHint = nextHint
+                needsDisplay = true
+            }
+        } else if hoveredWindowHint != nil {
+            hoveredWindowHint = nil
+            needsDisplay = true
+        }
         if activeTool == .text {
             NSCursor.iBeam.set()
         } else if activeTool != .select {
@@ -745,6 +890,28 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         }
         let step = event.modifierFlags.contains(.shift) ? 10.0 : 1.0
         switch event.keyCode {
+        case 48:
+            if textField == nil && !windowHints.isEmpty {
+                let currentIdx = selection.flatMap { sel in windowHints.firstIndex(where: { $0.rect.equalTo(sel) }) } ?? hintCycleIndex
+                let dir = event.modifierFlags.contains(.shift) ? -1 : 1
+                let next = ((currentIdx + dir) % windowHints.count + windowHints.count) % windowHints.count
+                hintCycleIndex = next
+                selection = windowHints[next].rect
+                hoveredWindowHint = windowHints[next]
+                annotations.removeAll()
+            } else {
+                super.keyDown(with: event)
+                return
+            }
+        case 13:
+            if textField == nil,
+               event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+               let cb = onPickOtherWindow {
+                cb()
+                return
+            }
+            super.keyDown(with: event)
+            return
         case 53:
             commitActiveText()
             onFinish?(nil, nil)

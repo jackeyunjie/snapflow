@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import ScreenCaptureKit
 
 setvbuf(stdout, nil, _IONBF, 0)
 
@@ -1167,6 +1168,176 @@ if CommandLine.arguments.contains("--selection-scroll-toolbar-smoke") {
     } catch {
         prevFront?.activate(options: [])
         FileHandle.standardError.write("Selection scroll toolbar smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+        exit(2)
+    }
+}
+
+if CommandLine.arguments.contains("--window-switch-smoke") {
+    func solidImage(_ color: NSColor, pixelSize: CGSize) -> NSImage {
+        let w = Int(pixelSize.width), h = Int(pixelSize.height)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.setFillColor(color.cgColor)
+        ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        let cg = ctx.makeImage()!
+        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
+    }
+
+    func centerIsRed(_ image: NSImage) -> Bool {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        guard let c = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2) else { return false }
+        return c.redComponent > 0.8 && c.blueComponent < 0.2
+    }
+
+    func centerIsBlue(_ image: NSImage) -> Bool {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return false }
+        let rep = NSBitmapImageRep(cgImage: cg)
+        guard let c = rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh / 2) else { return false }
+        return c.blueComponent > 0.8 && c.redComponent < 0.2
+    }
+
+    func keyEvt(_ code: UInt16, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
+    }
+
+    func mouseEvt(_ type: NSEvent.EventType, visualPoint: CGPoint, view: NSView, window: NSWindow) -> NSEvent {
+        let winPoint = NSPoint(x: visualPoint.x, y: view.bounds.height - visualPoint.y)
+        return NSEvent.mouseEvent(with: type, location: winPoint, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1.0)!
+    }
+
+    do {
+        // A. Pure rules
+        let screenMain = NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1920, height: 1080)
+        let primaryH = screenMain.height
+        let selfBundle: String? = "com.jackeyunjie.snapflow.testbundle"
+        // Filter out 30px menu bar helper, tiny cursor 64x64, offscreen 500x500 placeholder, alpha=0
+        if WindowCandidateRules.makeCandidate(windowID: 1, processID: 10, appName: "微信", title: "", bundleID: "com.tencent.xinWeChat", layer: 0, alpha: 1, cgFrame: CGRect(x: 0, y: 0, width: 1920, height: 30), isOnScreen: false, ownBundleID: selfBundle, ownProcessID: 999) != nil { throw CaptureError.captureFailed("30px bar not filtered") }
+        if WindowCandidateRules.makeCandidate(windowID: 2, processID: 10, appName: "CursorUIViewService", title: "", bundleID: nil, layer: 0, alpha: 1, cgFrame: CGRect(x: 0, y: 0, width: 64, height: 64), isOnScreen: false, ownBundleID: selfBundle, ownProcessID: 999) != nil { throw CaptureError.captureFailed("cursor window not filtered") }
+        if WindowCandidateRules.makeCandidate(windowID: 3, processID: 10, appName: "App", title: "", bundleID: nil, layer: 0, alpha: 1, cgFrame: CGRect(x: 0, y: 580, width: 500, height: 500), isOnScreen: false, ownBundleID: selfBundle, ownProcessID: 999) != nil { throw CaptureError.captureFailed("offscreen 500x500 placeholder not filtered") }
+        if WindowCandidateRules.makeCandidate(windowID: 4, processID: 10, appName: "App", title: "", bundleID: nil, layer: 0, alpha: 0, cgFrame: CGRect(x: 0, y: 0, width: 800, height: 600), isOnScreen: false, ownBundleID: selfBundle, ownProcessID: 999) != nil { throw CaptureError.captureFailed("alpha=0 window not filtered") }
+        if WindowCandidateRules.makeCandidate(windowID: 5, processID: 10, appName: "Own", title: "", bundleID: selfBundle, layer: 0, alpha: 1, cgFrame: CGRect(x: 0, y: 0, width: 800, height: 600), isOnScreen: true, ownBundleID: selfBundle, ownProcessID: 999) != nil { throw CaptureError.captureFailed("self window not filtered") }
+
+        let wechatMain = WindowCandidateRules.makeCandidate(windowID: 3913, processID: 77, appName: "微信", title: "微信", bundleID: "com.tencent.xinWeChat", layer: 0, alpha: 1, cgFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080), isOnScreen: false, ownBundleID: selfBundle, ownProcessID: 999)!
+        let wechatTwin = WindowCandidateRules.makeCandidate(windowID: 4613, processID: 77, appName: "微信", title: "", bundleID: "com.tencent.xinWeChat", layer: 0, alpha: 1, cgFrame: CGRect(x: 0, y: 0, width: 1920, height: 1080), isOnScreen: false, ownBundleID: selfBundle, ownProcessID: 999)!
+        let kimiWin = WindowCandidateRules.makeCandidate(windowID: 110, processID: 88, appName: "Kimi Code", title: "Kimi Code", bundleID: "com.kimi.code", layer: 0, alpha: 1, cgFrame: CGRect(x: 107, y: 61, width: 1680, height: 900), isOnScreen: true, ownBundleID: selfBundle, ownProcessID: 999)!
+        let sortedCands = WindowCandidateRules.deduplicateAndSort([(wechatTwin, 20), (wechatMain, 50), (kimiWin, 30)])
+        guard sortedCands.count == 2, sortedCands[0].windowID == 110, sortedCands[1].windowID == 3913 else {
+            throw CaptureError.captureFailed("dedup/z-order failed: \(sortedCands.map { $0.windowID })")
+        }
+        // Small window inside large window must NOT evict the large main window
+        let smallInner = WindowCandidateRules.makeCandidate(windowID: 3871, processID: 77, appName: "微信", title: "小浮窗", bundleID: "com.tencent.xinWeChat", layer: 0, alpha: 1, cgFrame: CGRect(x: 820, y: 309, width: 280, height: 380), isOnScreen: true, ownBundleID: selfBundle, ownProcessID: 999)!
+        let coexist = WindowCandidateRules.deduplicateAndSort([(smallInner, 5), (wechatMain, 40)])
+        guard coexist.count == 2, coexist.contains(where: { $0.windowID == 3913 }) else {
+            throw CaptureError.captureFailed("inner small window wrongly evicted main window: \(coexist.map { $0.windowID })")
+        }
+
+        // Negative coordinate secondary screen localRect check
+        let secScreen = CGRect(x: -1920, y: 200, width: 1920, height: 1080)
+        let localNeg = WindowCandidateRules.localRectInScreen(cgFrame: CGRect(x: -1800, y: 240, width: 800, height: 600), screenFrame: secScreen, primaryHeight: primaryH)
+        guard abs(localNeg.minX - 120) < 0.001, abs(localNeg.minY - 440) < 0.001 else {
+            throw CaptureError.captureFailed("negative screen localRect wrong: \(localNeg)")
+        }
+
+        // B1. Preset selection confirm crops from current image
+        let screen = NSScreen.main ?? NSScreen.screens[0]
+        let pxSize = CGSize(width: screen.frame.width * screen.backingScaleFactor, height: screen.frame.height * screen.backingScaleFactor)
+        let redImg = solidImage(.red, pixelSize: pxSize)
+        let blueImg = solidImage(.blue, pixelSize: pxSize)
+        let preset = CGRect(x: 100, y: 100, width: 600, height: 400)
+        var presetResult: AreaSelectionResult?
+        let wp0 = AreaSelectionWindow(screen: screen, image: redImg, initialSelection: preset, completion: { r in presetResult = r })
+        if let v = wp0.contentView { v.keyDown(with: keyEvt(36)) }
+        guard let pr = presetResult, centerIsRed(pr.image), pr.region.equalTo(preset) else {
+            throw CaptureError.captureFailed("preset initialSelection confirm did not crop correctly")
+        }
+        wp0.close()
+
+        // B2. Desktop switch background refresh clears stale selection, then new drag crops NEW background
+        var refreshedResult: AreaSelectionResult?
+        let w1 = AreaSelectionWindow(screen: screen, image: redImg, initialSelection: preset, onRefreshBackground: { blueImg }, completion: { r in refreshedResult = r })
+        w1.updateBackgroundImage(blueImg)
+        if let v = w1.contentView {
+            v.keyDown(with: keyEvt(36))
+        }
+        guard refreshedResult == nil else {
+            throw CaptureError.captureFailed("background refresh should clear stale selection before re-framing")
+        }
+        if let v = w1.contentView {
+            let a = CGPoint(x: 120, y: 120), b = CGPoint(x: 720, y: 520)
+            v.mouseDown(with: mouseEvt(.leftMouseDown, visualPoint: a, view: v, window: w1))
+            v.mouseDragged(with: mouseEvt(.leftMouseDragged, visualPoint: b, view: v, window: w1))
+            v.mouseUp(with: mouseEvt(.leftMouseUp, visualPoint: b, view: v, window: w1))
+            v.keyDown(with: keyEvt(36))
+        }
+        guard let rr = refreshedResult, centerIsBlue(rr.image), !centerIsRed(rr.image) else {
+            throw CaptureError.captureFailed("after background refresh and re-framing, crop is not the new background")
+        }
+        w1.close()
+
+        // C. Tab cycles windowHints
+        let hints = [AreaWindowHint(rect: CGRect(x: 100, y: 100, width: 400, height: 300), label: "窗口A"), AreaWindowHint(rect: CGRect(x: 600, y: 150, width: 500, height: 350), label: "微信")]
+        var tabResult: AreaSelectionResult?
+        let w2 = AreaSelectionWindow(screen: screen, image: redImg, initialSelection: hints[0].rect, windowHints: hints, completion: { r in tabResult = r })
+        if let v = w2.contentView {
+            v.keyDown(with: keyEvt(48))
+            v.keyDown(with: keyEvt(36))
+        }
+        guard let tr = tabResult, tr.region.equalTo(hints[1].rect) else {
+            throw CaptureError.captureFailed("Tab did not cycle to second window hint: \(String(describing: tabResult?.region))")
+        }
+        w2.close()
+
+        // D. Single click without drag on window hint selects whole window rect
+        var tapResult: AreaSelectionResult?
+        let w3 = AreaSelectionWindow(screen: screen, image: redImg, windowHints: hints, completion: { r in tapResult = r })
+        if let v = w3.contentView {
+            let p = CGPoint(x: hints[1].rect.midX, y: hints[1].rect.midY)
+            v.mouseMoved(with: mouseEvt(.mouseMoved, visualPoint: p, view: v, window: w3))
+            v.mouseDown(with: mouseEvt(.leftMouseDown, visualPoint: p, view: v, window: w3))
+            v.mouseUp(with: mouseEvt(.leftMouseUp, visualPoint: p, view: v, window: w3))
+            v.keyDown(with: keyEvt(36))
+        }
+        guard let tr2 = tapResult, tr2.region.equalTo(hints[1].rect) else {
+            throw CaptureError.captureFailed("single tap on window hint did not select full window rect: \(String(describing: tapResult?.region))")
+        }
+        w3.close()
+
+        // E. Drag from inside a window hint >4pt still performs custom rect selection
+        var dragResult: AreaSelectionResult?
+        let w4 = AreaSelectionWindow(screen: screen, image: redImg, windowHints: hints, completion: { r in dragResult = r })
+        if let v = w4.contentView {
+            let a = CGPoint(x: 620, y: 200), b = CGPoint(x: 900, y: 460)
+            v.mouseDown(with: mouseEvt(.leftMouseDown, visualPoint: a, view: v, window: w4))
+            v.mouseDragged(with: mouseEvt(.leftMouseDragged, visualPoint: b, view: v, window: w4))
+            v.mouseUp(with: mouseEvt(.leftMouseUp, visualPoint: b, view: v, window: w4))
+            v.keyDown(with: keyEvt(36))
+        }
+        guard let dr = dragResult, abs(dr.region.width - 280) < 1.5, abs(dr.region.height - 260) < 1.5 else {
+            throw CaptureError.captureFailed("drag inside hint did not custom-frame: \(String(describing: dragResult?.region))")
+        }
+        w4.close()
+
+        // F. W key and top hint pill click both invoke onPickOtherWindow
+        var wCount = 0
+        let w5 = AreaSelectionWindow(screen: screen, image: redImg, windowHints: hints, onPickOtherWindow: { wCount += 1 }, completion: { _ in })
+        if let v = w5.contentView {
+            v.keyDown(with: keyEvt(13))
+        }
+        guard wCount == 1 else { throw CaptureError.captureFailed("W key did not invoke onPickOtherWindow") }
+        // Render draw once to populate hintPillRect
+        if let v = w5.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: rep)
+            let center = CGPoint(x: v.bounds.midX, y: 20 + 19)
+            v.mouseDown(with: mouseEvt(.leftMouseDown, visualPoint: center, view: v, window: w5))
+        }
+        guard wCount == 2 else { throw CaptureError.captureFailed("hint pill click did not invoke onPickOtherWindow: \(wCount)") }
+        w5.close()
+
+        print("Window switch smoke PASS: rules/filter/z-order/localRect + background refresh crop uses new pixels + Tab cycle + window tap + drag custom + W/pill picker trigger")
+        exit(0)
+    } catch {
+        FileHandle.standardError.write("Window switch smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
         exit(2)
     }
 }
