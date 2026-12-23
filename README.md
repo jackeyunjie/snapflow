@@ -20,18 +20,19 @@
 4. 首次启动若提示“无法验证开发者”：在“应用程序”里右键 SnapFlow 选“打开”，在弹窗中再点“打开”（这是 macOS 内置的未公证应用确认方式，无需执行任何终端命令）。
 5. 按 `⌃⌥1` 框选区域，按自己的意愿允许“屏幕录制”权限；框选后可直接用下方工具条标注，再点蓝色「✓ 完成」。
 
-**Windows（0.3.0 预览版，x64 自包含，无需另装 .NET）**
+**Windows（0.3.1 预览版，x64 自包含，无需另装 .NET）**
 
-1. 打开 [SnapFlow Windows 0.3.0 Preview 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-windows-preview)，下载 `SnapFlow-Windows-0.3.0-preview-win-x64.zip`（也可直接点 [ZIP 直链](https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-windows-preview/SnapFlow-Windows-0.3.0-preview-win-x64.zip)，76,206,749 字节 ≈ 72.7 MiB）与可选的 [.sha256 校验文件](https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-windows-preview/SnapFlow-Windows-0.3.0-preview-win-x64.zip.sha256)。
+1. 打开 [SnapFlow Windows 0.3.1 Preview 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.1-windows-preview)，下载 `SnapFlow-Windows-0.3.1-preview-win-x64.zip`（也可直接点 [ZIP 直链](https://github.com/jackeyunjie/snapflow/releases/download/v0.3.1-windows-preview/SnapFlow-Windows-0.3.1-preview-win-x64.zip)，76,243,668 字节 ≈ 72.7 MiB）与可选的 [.sha256 校验文件](https://github.com/jackeyunjie/snapflow/releases/download/v0.3.1-windows-preview/SnapFlow-Windows-0.3.1-preview-win-x64.zip.sha256)。
 2. **完整解压整个 ZIP**，进入解压后的文件夹双击 `SnapFlow.Windows.exe`（GUI）或 `SnapFlow.Windows.Cli.exe`（JSON CLI）；**不要只把单个 exe 拷出来运行**。包内附有 `先读我.txt`。
 3. 包未做代码签名：首次若弹出 SmartScreen「Windows 已保护你的电脑」，点 **「更多信息」→「仍要运行」**。
-4. 可选完整性核对（PowerShell）：`Get-FileHash .\SnapFlow-Windows-0.3.0-preview-win-x64.zip -Algorithm SHA256`，应输出 `f5ec2c6ac108446f70ea583d44ce36715b513a7853331e350b17a26aa14b21ec`。
+4. 可选完整性核对（PowerShell）：`Get-FileHash .\SnapFlow-Windows-0.3.1-preview-win-x64.zip -Algorithm SHA256`，应输出 `250c92d0afe4edca1aaf902b5a3d77031141b0cec50199607b26203ecb6e4132`（注意 `.sha256` 附件为 Windows CRLF 行尾，Windows PowerShell 直接按哈希比对即可；若在 Mac/Linux 上核对需先去掉行尾 `\r`）。
 5. 上手：按 `Ctrl+Alt+S` 框选（选区工具条可选「截图 / 长截图 / MP4 / GIF」），截图后在编辑器做文字/箭头标注、本机 OCR、复制或保存；复制宽表后按 `Ctrl+Alt+T` 一键出分带图。
 
-- 对应提交 `7a82216656d6ee3f8fb5038d08a41eea8542ce3d`（分支 `feature/windows-ux-sync-beta2`）。Windows 与 Mac 版本节奏独立；本版已在 Windows `10.0.22631.6199`（23H2）、单显示器 2560×1600、150% DPI 真机验收长截图与 `table-shot` 等核心链路。
+- 对应版本号 `0.3.1-preview.1`、提交 `c28fb29e04db1abdbaf999d6ea154f049a41c2ee`（分支 `feature/windows-ux-sync-beta2`），在上一版 Windows 预览基础上升级。Windows 与 Mac 版本节奏独立；本版已在 Windows `10.0.22631.6199`（23H2）、单显示器 2560×1600、150% DPI 完成真机验收（长截图 A–D 回归、`table-shot` CLI 17 项与 GUI 热键 E2E、单测 28 项）。
+- **0.3.1 相比上一版的升级**：① `doctor --json` 新增动态能力自报——原 `capabilities` 保持 30 项代码级支持（向后兼容），新增 **`availableCapabilities`**（本机此刻真实可用子集，推荐 Agent 优先读取）、`unavailableCapabilities`、`capabilityDetails`（含中文 `reason` 与 `evidence` 路径）和 `probes`（只读/内存探针，有超时保护、不写历史、不改剪贴板；已实测无 `ffmpeg` 与剪贴板被占用负例）；② 长截图重叠拼接扫描等价提速（标准测试 `1020×6630` 自动长截图会话由 11.11s 降到 6.40s、高度比仍为 1.0，手动跳变重对齐由约 9.55s 降到约 3.46s）；③ 补测了全局 `Enter`/`Esc` 钩子吞键与卸载、手动连续 15 次跳变 `Reanchor` 重对齐、真实 Chrome 复杂嵌套/吸顶克隆表复制出 `table-shot`。
 - Windows 默认快捷键：`Ctrl+Alt+S` 区域截图、`Ctrl+Alt+R` 区域录屏、`Ctrl+Alt+T` 剪贴板表格分带图（均可在主窗口「快捷键设置」修改，与 Mac 的 `⌃⌥1` / `⌃⌥5` 不同属有意沿用 Windows 快捷键体系）。
 - Windows 长截图边界：上限 60 屏 / 120 秒 / 高 32768 像素 / 5000 万像素；选区建议覆盖滚动内容全宽与可视区全高、下沿贴近窗口底部，避开固定顶边线、滚动条与浮层动画；目标程序以管理员身份运行时受系统 UIPI 限制，可切「手动滚动」或以管理员身份运行 SnapFlow。
-- 仍存在的平台差异与未验证项：Windows 为截图后在编辑器标注（选区工具条用于选模式），**不含** Mac 的框选冻结层内联标注工具条、钉图、`.snapflow` 可编辑工程与飞书公开多维表格 `table-export` 整表导出；多显示器/负坐标副屏、非 150% DPI 组合、UIPI 管理员组合与第三方全局快捷键占用下的 Enter/Esc 冲突尚未充分验证。
+- 仍存在的平台差异与未验证项：Windows 为截图后在编辑器标注（选区工具条用于选模式），**不含** Mac 的框选冻结层内联标注工具条、钉图、`.snapflow` 可编辑工程与飞书公开多维表格 `table-export` 整表导出；多显示器/负坐标副屏、非 150% DPI 组合、UIPI 管理员组合仍未充分验证；`doctor` 未在本机重跑 30 分钟录制与完整知识萃取（相关 `reason` 已注明依据）。
 
 Mac 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证；Windows 预览包未做代码签名（按上方 SmartScreen 说明处理）。如果遇到其他安全拦截提示或权限异常，请把完整提示截图和系统版本发到 Issues。
 
@@ -87,11 +88,11 @@ Mac 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证；Windows �
 - 屏幕录制：菜单中录制当前显示器，输出 MP4 或 GIF，显示计时、停止和取消；GIF 无声，1–30 fps、宽度 160–1920。MP4 支持系统声音、麦克风和混音，AAC 48 kHz 双声道；GUI 默认系统声音，CLI 默认静音。支持 300 秒分段和原生合流。CLI 已实测 1 分钟与 5 分钟（停止长测后保留的首个完整 300 秒分段）；按用户要求未完成 30 分钟全程验收。取消不发布完整输出，部分结果单独标记。
 - 滚动截图：固定选区，默认手动“下一屏”，自动滚动必须由用户主动开启；最多 60 屏或 120 秒。像素分块匹配置信度不足时安全停止，已有内容仍可完成，不把中间帧写入历史。
 - 飞书公开整表导出：系统 WebKit 使用独立非持久会话，不读取已有浏览器 Cookie；按视图可见列和原始顺序输出 `table.png`、`table.csv`、`table.json` 与原始附件。首版只支持公开 Base view 分享链接，不支持私有文档或通用网站。
-- Windows：`windows/SnapFlow.Windows/` 为独立 .NET 8 WinForms 实现（早期里程碑曾仅在 Mac 交叉编译、未真机验证）。此后 Windows 原生分支持续迭代，现已公开发布 [`v0.3.0-windows-preview`](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-windows-preview)（commit `7a822166`，分支 `feature/windows-ux-sync-beta2`），包含截图标注、本机 OCR、MP4/GIF 有声录屏、双模式长截图、`table-shot` 剪贴板表格分带图与 JSON CLI，并已在 Windows 真机验收（范围与边界见上方下载区及 Release 说明）。
+- Windows：`windows/SnapFlow.Windows/` 为独立 .NET 8 WinForms 实现（早期里程碑曾仅在 Mac 交叉编译、未真机验证）。此后 Windows 原生分支持续迭代，现已公开发布 [`v0.3.1-windows-preview`](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.1-windows-preview)（版本 `0.3.1-preview.1`，commit `c28fb29`，分支 `feature/windows-ux-sync-beta2`），包含截图标注、本机 OCR、MP4/GIF 有声录屏、双模式长截图（0.3.1 拼接扫描提速）、`table-shot` 剪贴板表格分带图、带 `availableCapabilities` 动态自报的 `doctor` 与 JSON CLI，并已在 Windows 真机验收（范围与边界见上方下载区及 Release 说明）。
 
 ## 明确未包含
 
-公开 `v0.3.0-beta.6` 已包含上述内测能力（含双模式长截图与剪贴板表格分带图，不含飞书 `table-export --layout` 与横向像素拼接）；旧公开版 `v0.3.0-beta.5` 与 `v0.2.0-beta.1` 不含本版双模式长截图交互。当前 Mac 版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Mac 的 Apple Developer ID 正式签名、公证、30 分钟完整录屏验收仍待完成（Windows 侧 30 分钟分段为其自身历史验收结果，本轮未重跑）。Windows 0.3.0 已完成 23H2 单显示器 150% DPI 真机回归，多显示器/非 150% DPI 等组合回归，以及 `.snapflow` 工程、`table-export` 与 Mac 框选内联标注工具条向 Windows 的移植仍待后续。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
+公开 `v0.3.0-beta.6` 已包含上述内测能力（含双模式长截图与剪贴板表格分带图，不含飞书 `table-export --layout` 与横向像素拼接）；旧公开版 `v0.3.0-beta.5` 与 `v0.2.0-beta.1` 不含本版双模式长截图交互。当前 Mac 版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Mac 的 Apple Developer ID 正式签名、公证、30 分钟完整录屏验收仍待完成（Windows 侧 30 分钟分段为其自身历史验收结果，本轮未重跑）。Windows 0.3.1 已完成 23H2 单显示器 150% DPI 真机回归，多显示器/非 150% DPI 等组合回归，以及 `.snapflow` 工程、`table-export` 与 Mac 框选内联标注工具条向 Windows 的移植仍待后续。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
 
 ## 构建
 
@@ -148,7 +149,7 @@ open dist/SnapFlow.app
 
 给 Agent 的操作流程和六个示例见 `skills/snapflow/SKILL.md`。该 Skill 只使用仓库内 CLI，不上传、不删除、不发消息、不做后台监控；整表导出只访问用户明确给出的公开链接。
 
-**Windows CLI 对应入口**：解压预览包后调用目录内 `SnapFlow.Windows.Cli.exe`（独立控制台程序，输出 JSON）。包内 `先读我.txt` 列出的子命令包括 `doctor`、`windows list`、`capture`（支持 `--non-interactive --rect`）、`ocr`、`history`、`record`（MP4/GIF、系统声/麦克风/混音、分钟分段）、`scroll`（支持 `--rect ... --automatic --non-interactive` 非交互滚动长截图）、`table-shot`（参数与 Mac 契约对齐：`--clipboard`/`--input`、`--layout banded|full|both`、`--band-width` 560–2400 默认 1160、`--dry-run`、`--overwrite`），以及知识萃取与本地服务方向的 `ingest`、`jobs`、`kb search`、`serve`（这些高级子命令沿用 2026-12-20 Windows 历史验收，本轮未重跑）。注意：Windows `table-shot` 文件输入同样只支持 UTF-8 Markdown/TSV/CSV（不支持 HTML 文件），`rowCount` 为不含表头的数据行数，其文档列出的 `table-shot` 退出码为 `0` 成功 / `2` 参数或输入无表格 / `4` 输入文件不存在 / `5` 渲染编码失败 / `6` 输出已存在未加 `--overwrite`；Windows `doctor --json` 的 `--display` 是 Windows `Screen.AllScreens` 本地序号，不能当作 Mac `CGDisplayID` 使用。面向 Agent 的 Mac 官方 Skill（`skills/snapflow/SKILL.md`）目前按 Mac 路径与参数编写，在 Windows 上让 Agent 调用时应改为调用 `SnapFlow.Windows.Cli.exe` 并核对包内说明。
+**Windows CLI 对应入口**：解压预览包后调用目录内 `SnapFlow.Windows.Cli.exe`（独立控制台程序，输出 JSON）。包内 `先读我.txt` 列出的子命令包括 `doctor`、`windows list`、`capture`（支持 `--non-interactive --rect`）、`ocr`、`history`、`record`（MP4/GIF、系统声/麦克风/混音、分钟分段）、`scroll`（支持 `--rect ... --automatic --non-interactive` 非交互滚动长截图）、`table-shot`（参数与 Mac 契约对齐：`--clipboard`/`--input`、`--layout banded|full|both`、`--band-width` 560–2400 默认 1160、`--dry-run`、`--overwrite`），以及知识萃取与本地服务方向的 `ingest`、`jobs`、`kb search`、`serve`（这些高级子命令沿用 2026-12-20 Windows 历史验收，本轮未重跑）。Agent 在 Windows 上应先跑 `doctor --json` 并优先读 **`availableCapabilities`**（本机此刻可用能力子集）决定可调用哪些功能，失败原因看 `capabilityDetails`；注意：Windows `table-shot` 文件输入同样只支持 UTF-8 Markdown/TSV/CSV（不支持 HTML 文件），`rowCount` 为不含表头的数据行数，其文档列出的 `table-shot` 退出码为 `0` 成功 / `2` 参数或输入无表格 / `4` 输入文件不存在 / `5` 渲染编码失败 / `6` 输出已存在未加 `--overwrite`；Windows `doctor --json` 的 `--display` 是 Windows `Screen.AllScreens` 本地序号，不能当作 Mac `CGDisplayID` 使用。面向 Agent 的 Mac 官方 Skill（`skills/snapflow/SKILL.md`）目前按 Mac 路径与参数编写，在 Windows 上让 Agent 调用时应改为调用 `SnapFlow.Windows.Cli.exe` 并核对包内说明。
 
 ## 使用
 
