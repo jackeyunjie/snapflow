@@ -47,6 +47,7 @@ public sealed class ScrollCaptureController : IDisposable
     private bool paused;
     private int lowProgressSteps;
     private int consecutiveManualFailures;
+    private int manualReanchorCount;
 
     public bool EnableKeyboardHook { get; set; } = true;
     public bool KeyboardHookActive => keyHook?.IsInstalled == true;
@@ -56,6 +57,8 @@ public sealed class ScrollCaptureController : IDisposable
     public bool IsPaused => paused;
     public bool IsClosed => closed;
     public int LastAcceptedRevision { get; private set; }
+    public int ManualReanchorCount => manualReanchorCount;
+    public int ManualOverlapFailureCount => consecutiveManualFailures;
     public ScrollStepPlanner StepPlanner => planner;
 
     public IntPtr HudHandle => hud is not null && hud.IsHandleCreated ? hud.Handle : IntPtr.Zero;
@@ -329,6 +332,7 @@ public sealed class ScrollCaptureController : IDisposable
             if (consecutiveManualFailures >= 15)
             {
                 stitcher.Reanchor(frame);
+                manualReanchorCount++;
                 SetLastAccepted(frame);
                 consecutiveManualFailures = 0;
                 currentHint = "已按当前帧对齐 · 保留已拼内容";

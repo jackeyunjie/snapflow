@@ -8,7 +8,7 @@ namespace SnapFlow.Windows;
 
 public static class AgentCLI
 {
-    private const string Version = "0.3.0-preview.1";
+    private const string Version = "0.3.1-preview.1";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -29,19 +29,7 @@ public static class AgentCLI
             {
                 case "doctor":
                     RequirePositionals(options, 1);
-                    return Success("doctor", new
-                    {
-                        cliVersion = Version,
-                        platform = "windows",
-                        operatingSystem = Environment.OSVersion.VersionString,
-                        architecture = RuntimeInformation.OSArchitecture.ToString(),
-                        displayCount = Screen.AllScreens.Length,
-                        networkRequired = false,
-                        offlineCapable = true,
-                        capabilities = new[] { "fullscreen", "window", "area", "text", "arrow", "png", "jpeg", "history", "ocr", "scroll", "table-shot", "record", "mp4", "gif", "clipboard", "gui-ocr", "hotkeys", "media-history", "system-audio", "microphone-audio", "audio-mix", "aac", "video-ingest", "standard-extraction", "deep-extraction", "windows-speech-asr", "html5-playback", "long-record-30m", "local-api", "knowledge-search" },
-                        mediaTools = MediaToolsStatus(),
-                        notes = new[] { "本机处理；云端模型仅在显式配置后使用", "长录制已实测 30 分钟；60/120 分钟、真实内容平台和 2× 本地 ASR 质量仍待验收" }
-                    });
+                    return Success("doctor", await DoctorProbes.RunAsync());
                 case "windows":
                     if (options.Positionals.Count > 2 || options.Positionals.Count == 2 && options.Positionals[1] != "list")
                         throw new CommandException("USAGE_ERROR", "用法：windows list --json", 2);
@@ -585,17 +573,6 @@ public static class AgentCLI
         return result;
     }
 
-    private static object MediaToolsStatus()
-    {
-        try
-        {
-            var tools = new FfmpegMediaService().Discover();
-            var version = ExternalProcess.RunAsync(tools.Ffmpeg, new[] { "-version" }, TimeSpan.FromSeconds(10), CancellationToken.None).GetAwaiter().GetResult();
-            return new { available = true, ffmpeg = tools.Ffmpeg, ffprobe = tools.Ffprobe, version = version.StandardOutput.Split('\n')[0].Trim() };
-        }
-        catch (IngestException) { return new { available = false, ffmpeg = "", ffprobe = "", version = "" }; }
-    }
-
     private static int Success<T>(string command, T result)
     {
         Console.WriteLine(JsonSerializer.Serialize(new { ok = true, command, result }, JsonOptions));
@@ -634,7 +611,7 @@ public static class AgentCLI
     }
 
     private const string Help = """
-    SnapFlow Windows 0.3.0-preview.1 · 截图、有声录制与视频知识萃取
+    SnapFlow Windows 0.3.1-preview.1 · 截图、双模式长截图、剪贴板表格分带图、有声录制与视频知识萃取
       snapflow doctor --json
       snapflow windows list --json
       snapflow capture --mode fullscreen [--display 0] --output <png|jpg> --json

@@ -9,7 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>SnapFlow.Windows.Cli</AssemblyName>
     <RootNamespace>SnapFlow.Windows</RootNamespace>
-    <Version>0.3.0-preview.1</Version>
+    <Version>0.3.1-preview.1</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
@@ -65,6 +65,7 @@
     <Compile Include="ScrollStepPlanner.cs" Link="ScrollStepPlanner.cs" />
     <Compile Include="TableGridParser.cs" Link="TableGridParser.cs" />
     <Compile Include="TableSnapshotRenderer.cs" Link="TableSnapshotRenderer.cs" />
+    <Compile Include="DoctorProbes.cs" Link="DoctorProbes.cs" />
     <Compile Include="ScrollStitcher.cs" Link="ScrollStitcher.cs" />
     <Compile Include="WindowsInputService.cs" Link="WindowsInputService.cs" />
     <Compile Include="RegionSelectionForm.cs" Link="RegionSelectionForm.cs" />

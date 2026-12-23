@@ -1,4 +1,6 @@
-# SnapFlow Windows 0.3.0-preview.1
+# SnapFlow Windows 0.3.1-preview.1
+
+> 当前版本 `0.3.1-preview.1`：含双模式长截图、`table-shot` 剪贴板表格分带图、`doctor` 动态能力自报（`availableCapabilities`）与拼接扫描提速。
 
 > [使用说明书与关系图](使用说明书与关系图.md)
 
@@ -59,7 +61,8 @@
 - 完成（用户点击/按键或自动到底）后保存最终长图到 `%LOCALAPPDATA%\SnapFlow\Captures`（可用 `SNAPFLOW_HOME` 隔离）进入图片历史，弹出轻量 `ScrollResultForm`（「复制图片」「另存为」「打开所在目录」「关闭」），**不强制打开完整编辑器**；取消丢弃不保存、历史只新增最终长图。
 - 底层仍复用 `ScrollStitcher`：`Append`/`ScrollUpdate` 签名、`Appended / Duplicate / End` 状态、连续重复判 `End`、60 屏 / 32,768 高度 / 50,000,000 像素上限与全部 `ScrollException.Code` 均保持不变；仅做两处有真机证据的最小内部修正并如实披露：
   1. `BestOverlap` 最小重叠候选从 `min(H/5, 96)`（约 7.5% 帧高）改为 `0.35×H`（35% 帧高重叠，即新增像素 ≤65%，覆盖规格要求的 25%～60% 目标步长区间）。原因：第 7 节周期徽标行测试页上，原版甚至对无动画精确 `scrollTo` 步进也会因 7%～11% 微小重叠行段只匹配公共后缀文字而误判真实重叠为「不可靠」并抛 `OVERLAP_UNRELIABLE`（或高置信错拼）。C# 基准实测：原参数在 11 步随机步长游走中出现 3 次 `OVERLAP_UNRELIABLE` 与 3 次错重叠追加；改为 35% 后 **0 异常、0 错重叠、渲染高度 6642 与地面真值 6642 完全一致**。注意：在选区含视口顶边 1px 固定深灰边线时，仍需选区顶部避开该固定边线（本测试顶部内缩 6 物理像素即全通过）。
-  2. 新增内部方法 `internal void Reanchor(Bitmap image)`（不对外暴露 CLI 契约），仅供手动模式连续 15 次重叠失败后重新对齐内部参考帧且不丢弃已有 `segments`；未改动 `Append` 公开语义。
+  2. 新增内部方法 `internal void Reanchor(Bitmap image)`（不对外暴露 CLI 契约），仅供手动模式连续 15 次重叠失败后重新对齐内部参考帧且不丢弃已有 `segments`；未改动 `Append` 公开语义。控制器另增两个只读诊断计数属性 `ManualReanchorCount` 与 `ManualOverlapFailureCount`（不改状态）。
+  3. `Difference` / `BestOverlap` 内层循环热路径做**等价性能优化**（打分公式、阈值、并列选取顺序与浮点累加顺序均不变）：去掉每次重叠分配 16 个 `Tile` 对象与 LINQ 排序（改用 `stackalloc` 定长数组与值类型结构体排序），采样列号与列桶号提到重叠循环外、行桶号提到行外计算（消除每次 `Append` 内层数百万次整数除法），每像素对比度在 `Raster` 内缓存只算一次（手动重试复用 `last` 时直接复用缓存）。实测零重叠场景 15 连败重对齐从 **9.55s 降到 3.46s**（单次失败迭代含 100ms 轮询约 220ms），手动滚轮追赶不丢帧能力提升，复测 S1 A–D 高度比与接缝精度不退化（见文末 2026-12-24 段）。
 
 ### 非交互滚动 CLI 兼容
 
@@ -206,7 +209,7 @@ SnapFlow.Windows.Cli.exe record --rect 100,100,800,600 --format mp4 --duration 5
 - 启动参数使用 argv 数组，不把多条命令拼成 shell 字符串；输出路径和可执行文件使用完整路径。
 - 成功时 stdout 为单个 `ok: true` JSON，错误时 stderr 为单个 `ok: false` JSON；始终检查退出码，不解析界面文字。
 - 自动化区域截图使用 `--non-interactive --rect ...`；自动滚动使用 `--automatic --non-interactive`；录制必须给固定 `--duration`。
-- 先调用 `doctor --json` 读取能力，再调用 `windows list --json` 获取真实 `windowID`，不要硬编码窗口句柄。
+- 先调用 `doctor --json` 读取能力（**推荐读 `availableCapabilities` 判断本机此刻可用能力**；`capabilities` 为代码级支持列表、保持向后兼容；不可用的具体原因查 `capabilityDetails.<name>.reason` 与 `probes`），再调用 `windows list --json` 获取真实 `windowID`，不要硬编码窗口句柄。
 - `--dry-run` 用于前置参数与输出冲突检查；默认拒绝覆盖，只有用户明确允许时才添加 `--overwrite`。
 - 工作台可用 `SNAPFLOW_HOME` 隔离 GUI 图片/录制历史。CLI 仍只写显式输出路径。
 - 建议进程超时：截图/OCR 60 秒，滚动 180 秒，录制为 `duration + 60` 秒。超时先终止自己启动的子进程，再报告超时。
@@ -236,6 +239,38 @@ result = subprocess.run(
 )
 payload = json.loads(result.stdout if result.returncode == 0 else result.stderr)
 ```
+
+## `doctor --json` 动态能力自报
+
+`doctor` 在本机真实执行一组只读/内存级探针（约 1～1.6 秒完成，有超时保护，不往历史目录写文件、不改写剪贴板、不留临时探针文件），把「代码支持什么」和「这台机器此刻能用什么」分开报告：
+
+| JSON 字段 | 含义 |
+|---|---|
+| `capabilities` | 代码级支持清单（30 项，保留原字段名与数组结构以向后兼容旧脚本；**不再等同于本机此刻全部可用**） |
+| `availableCapabilities` | 本轮动态探针判定 **本机当前可用** 的能力子集（按 `capabilities` 顺序排列；Agent/工作台应优先使用此字段） |
+| `unavailableCapabilities` | 本轮探针判定当前不可用的子集（与 `availableCapabilities` 互补、无交集） |
+| `capabilityDetails` | 字典，key 为能力名，value 含 `available`（bool）、`reason`（中文具体原因与边界说明）、`evidence`（对应的 `probes.*` 证据路径） |
+| `probes` | 各底层探针的结构化实测结果与耗时（`ms`） |
+| `mediaTools` | 保留原字段名（`available` 现在要求 `ffmpeg` 与 `ffprobe` 的 `-version` 都真实退出码 0 才为 true，另增 `ffprobeVersion`） |
+
+真实执行的探针（不是拍脑袋写布尔值）：
+
+- `probes.screenGdi`：真实抓取屏幕左上角 16×16 内存位图（不写盘），验证 GDI 桌面捕获会话可用。
+- `probes.wgc`：调用 WinRT `GraphicsCaptureSession.IsSupported()` 验证 WGC 采集支持（`record`/`mp4`/`gif` 的底层帧源）。
+- `probes.gdiPlusDraw` / `pngEncode` / `jpegEncode`：在内存位图上真实执行 `DrawString`、`DrawLine` 与 PNG、JPEG 编码器编码。
+- `probes.ocr`：真实创建 `Windows.Media.Ocr` 引擎并对内存绘制的 `"123"` 测试图执行识别（返回实际识别文本样例、可用语言列表与 `MaxImageDimension`），不读外部图片文件。
+- `probes.ffmpeg` / `probes.ffprobe`：通过 `FfmpegMediaService`（`SNAPFLOW_FFMPEG_DIR` 或 PATH）找到可执行文件后分别执行 `-version` 检查退出码与版本行。
+- `probes.systemAudio` / `probes.microphoneAudio`：分别用 `WasapiAudioSource` 真实启动系统声回环 / 麦克风 WASAPI 采集流，运行约 220ms 后干净停止，统计 PCM 样本回调次数（捕获蓝牙/独占/设备拔出等真实不可用场景）。
+- `probes.clipboard`：在独立 `NativeWindow` 窗口句柄上执行 `OpenClipboard` 重试与关闭（不读写内容）。注意：Win32 的 `OpenClipboard(NULL)` 或传所有进程共享的 `GetDesktopWindow()` 句柄不会产生真正的跨窗口互斥锁，只有传**本进程自己的独立窗口句柄**才能正确检测到其他进程对剪贴板的独占占用（本轮负例测试实测验证）。
+- `probes.windowsSpeechAsr`：以 `powershell.exe -NoProfile -NonInteractive -EncodedCommand` 真实加载 `System.Speech` 并查询 `InstalledRecognizers()`，验证 `zh-CN` 识别器是否安装可用。
+- `probes.browser` / `probes.loopback` / `probes.localStorage`：检测 Chrome/Edge 可执行文件；真实绑定并立即释放一个 `127.0.0.1` 随机回环端口（验证本地 API 回环网络可用）；在系统临时目录做 3 字节写入/读取/删除探测验证磁盘可写（立即清理）。
+
+能力映射的依赖口径（`BuildCapabilityMap` 纯函数计算，已单测覆盖）：
+
+- `video-ingest` / `standard-extraction` / `deep-extraction` 可用 = `ffmpeg` 可用且 `ffprobe` 可用且 ASR 可用（本地 `zh-CN` System.Speech 可用，或按 `SNAPFLOW_ASR_PROVIDER=openai` / `SNAPFLOW_ASR_API_KEY` 已显式配置云端 ASR）。萃取链路中的 OCR 异常在代码里降级为 `NeedsReview` 不阻断主流程，因此 OCR 缺失只屏蔽 `ocr` / `gui-ocr`，不误杀萃取或 `table-shot`。
+- `table-shot` 可用 = 纯 GDI+ 绘制与 PNG 编码可用（`--input` 不依赖剪贴板）；`--clipboard` 当前是否可读在 `reason` 与 `probes.clipboard` 中单独说明（剪贴板被独占时 `clipboard` 能力项会不可用，但 `table-shot` 因 `--input` 仍可用而保留在 `availableCapabilities` 中）。
+- `windows-speech-asr` 始终指**本机** `zh-CN` System.Speech 可用性：即使配置了云端 ASR 让 `ingest` 可用，`windows-speech-asr` 仍如实为 false。
+- `long-record-30m` 的可用判断基于 WGC、系统声 WASAPI 与存储探针（`reason` 明确注明未在 `doctor` 内真跑 30 分钟，时长实测依据见历史记录）。
 
 ## OCR
 
@@ -364,3 +399,18 @@ API 默认绑定 `127.0.0.1`，要求 `Authorization: Bearer <SNAPFLOW_API_TOKEN
 - HTML 表格纯解析器只处理内联 style/`hidden`/`aria-hidden` 及祖先隐藏，不加载外部 CSS 或执行 JS 计算 computed style（若网页隐藏规则只写在外部 class 里可能无法过滤）；HTML `<input>` 表单值等非文本节点不作为单元格文字提取。
 - `table-shot` 5000 行满量、60 屏长截图满量、120 秒自动长截图超时边界的极限组合未逐一跑满；像素预算缩放公式已用构造计算验证满足 `ImageOutput` 尺寸与像素上限。
 - 代码未签名（SmartScreen 提示处理同既有预览版）；本轮只生成本地候选 ZIP，未 push、未打 tag、未发 Release。
+
+## 2026-12-24 #2（doctor 动态自报）与 #3（边界测试）真机验收记录
+
+本段在 `feature/windows-doctor-edge-beta1`（基线 `7a82216`）上真机实测，详情证据在 `Artifacts/acceptance/windows/20261224/`。
+
+- 构建：GUI 与 CLI（Debug 默认与 Release）均 0 警告 0 错误，`build.ps1` 自包含发布通过。
+- #2 `doctor` 动态自报：
+  - 映射单测 9/9 通过（ffmpeg 缺失只掉萃取与 URL 播放、云端 ASR 兜底使 `ingest` 可用但 `windows-speech-asr` 仍为 false、OCR 缺失只掉 `ocr`/`gui-ocr` 不掉 `table-shot` 与 `ingest`、WGC 缺失只掉 WGC 录制不掉 GDI 截图、单路声卡缺失精确掉 `audio-mix` 保留 `aac`/`mp4`、剪贴板锁定保留 `table-shot --input`、非交互桌面屏蔽抓屏/热键、30 项集合划分精确不重叠）。
+  - 真实 `doctor --json`（自包含 CLI，隔离 `SNAPFLOW_HOME`）：基线 exit 0、stderr 0 字节、耗时约 0.9～1.5s，30 项全部可用，OCR 实测识别样例 `123`，WASAPI 系统声与麦克风真实收到样本回调，PowerShell `System.Speech` 查到 `zh-CN`；doctor 运行后**未创建 `SNAPFLOW_HOME` 目录、无残留临时探针文件、剪贴板哈希不变**。
+  - 真实负例 1（PATH 只保留系统目录与 PowerShell 目录、`SNAPFLOW_FFMPEG_DIR` 指向空目录）：`availableCapabilities` 精确降为 **26 项**，`unavailableCapabilities` 恰为 `video-ingest`/`standard-extraction`/`deep-extraction`/`html5-playback`，`mediaTools.available=false`，截图/OCR/录制能力仍可用，PowerShell ASR 探针仍正常通过。
+  - 真实负例 2（外部线程用独立窗口句柄 `OpenClipboard(hwnd)` 独占剪贴板锁）：`doctor` 的 `clipboard` 探针 `ok=false`，`clipboard` 从 `availableCapabilities` 移除，而 `table-shot` 仍保留可用（`reason` 明确说明 `--input` 可用、`--clipboard` 当前不可读）；释放锁后剪贴板原文一字未变。
+- #3 三项边界测试：
+  - **1. 键盘钩子真实按键（在测试自有的前台 `ReceiverForm` 接收窗下发送 OS 按键，保证不打扰其他应用）**：`Enter`/`Esc` 会话期间 `keyboardHookActive=true`；先发 `F24` 与 `A`，接收窗均正常收到且会话未关闭（不误吞其他键）；发 `Enter` 后接收窗**未收到** `0x0D`（被钩子吞掉）且会话走完成路径保存出图（尺寸、SHA256 核验通过）、完成后钩子立即卸载（`keyboardHookActive=false`），随后再按 `Enter` 恢复被接收窗正常收到（无残留吞键、测试宿主无卡死）；`Esc` 会话同样验证吞键与完成路径。注意按 §5.3 语义：初始帧同步落库后已有 1 帧，因此会话中按 `Esc` 与 `Enter` 一样走「结束并生成」（0 帧取消分支在初始帧已生成的正常流程里不会触发）。
+  - **2. 手动模式 15 连败 `Reanchor` 真机验证**：手动起始 1 帧（`OutputHeight=1268`），外部把页面 `scrollTo` 跳 1800 CSS px（超一屏零重叠）→ 先观察到轻提示「滚慢半屏更稳」且 `lastAcceptedRevision` 不变（锚点不推进）、失败计数一路递增到观测值 14 → 第 15 次连续失败触发 `Reanchor`（`ManualReanchorCount=1`），重对齐瞬间 `FrameCount` 仍为 1、`OutputHeight` 仍为 1268（旧内容完整保留）→ 之后用户滚轮继续下滚可正常 `Append` 至 17 帧、`OutputHeight` 增至 2918px → 点「✓ 完成」出图成功；结构比对证明首段匹配原文顶部（`refY=155`、MAE 0.457）且重对齐后内容接在后面。**性能优化效果**：`Difference` 等价内层优化把同一测试的重对齐触发时间从 **9.55s 降到 3.46s**（15 次零重叠全扫描迭代平均每次约 220ms，含 100ms 轮询间隔）。
+  - **3. 真实 Chrome 网页复制复杂表格**：在真实 Chrome 页面通过 Win32 鼠标点击聚焦文档后用真实 OS 级 `Ctrl+A`/`Ctrl+C` 写入系统剪贴板（CF_HTML 同时含吸顶 `position:sticky` 克隆小表、主表和主表内嵌套子表；Chrome 自身序列化时已剥除计算后 `display:none` 的整表/隐藏列）→ 跑 `table-shot --clipboard`：**选中主表而非吸顶克隆表**（`headers=["序号","名称","数值","备注"]`、`rowCount=5`、`columnCount=4`）；`rowspan` 下方格为 `""`、`colspan` 非原点格为 `""`、`<br>` 为 `\n`、`&amp;` 解码为 `&`、嵌套内表文字零混入、克隆标记零混入，CLI 输出 SHA256 与文件一致、独立 WinRT OCR 读出可见尾部行；生成前后剪贴板原始 HTML 与纯文本字节哈希完全不变。外部 CSS class 隐藏列对照实测显示：**Chrome 复制时已把外部 class 的 `display:none` 计算结果直接剥除**，因此剪贴板 CF_HTML 不含隐藏列，`table-shot` 输出同样不含隐藏列（`columnCount=2`）——比原先担心的「外部 class 漏隐藏」在 Chrome 复制场景下表现更好；解析器自身隐藏规则继续由单测兜底。
