@@ -4,8 +4,10 @@
 
 > [使用说明书与关系图](使用说明书与关系图.md)
 
+> **已停更 Windows 兼容分支（Legacy / .NET Framework 4.8）**：面向 Windows 7 SP1 / Windows 8.1 / 早期 Win10 的独立 `net48` 工程（版本 `0.3.2-legacy.1`，OCR 改用随包捆绑的 Tesseract，录屏帧源改用 GDI 抓帧）见 [Legacy 说明](Legacy/README-Legacy.md)，本地构建脚本为 `build-legacy.ps1`。当前工作区中本主线工程也补充了 `IsCursorCaptureEnabled` 的 Win10 2004 版本判断与悬浮条 `WDA_EXCLUDEFROMCAPTURE` 版本门槛保护（线上已发布的 `0.3.1-preview.1` 安装包未变动）。
+
 > Windows 原生内测预览版。目标为 Windows 10 19041+ x64，使用 .NET 8 WinForms；截图、滚动拼接、录屏、GIF 和 OCR 均在本机处理，不上传。
-> 当前真机验收覆盖 Windows 10.0.22631、单显示器和 150% DPI。多显示器、更多硬件、代码签名和公开安装包仍待完成。
+> 当前真机验收覆盖 Windows 11 23H2（内核 10.0.22631）、单显示器和 150% DPI。多显示器、更多硬件、代码签名和公开安装包仍待完成。
 
 ## 功能
 
@@ -371,7 +373,7 @@ API 默认绑定 `127.0.0.1`，要求 `Authorization: Bearer <SNAPFLOW_API_TOKEN
 
 ## 2026-12-22 本轮真机回归与新增能力验收记录（`feature/windows-ux-sync-beta2`）
 
-本轮在 Windows 笔记本真机（Windows `10.0.22631`、SDK `8.0.205`（`global.json` 选定）、单物理显示器 2560×1600、150% DPI）完成验证：
+本轮在 Windows 笔记本真机（Windows 11 23H2（内核 `10.0.22631`）、SDK `8.0.205`（`global.json` 选定）、单物理显示器 2560×1600、150% DPI）完成验证：
 
 - 构建与发布：GUI 与 CLI `dotnet build`（Debug 默认与 Release）均 **0 警告 0 错误**，`build.ps1` 自包含 `win-x64` 发布成功。
 - P0 既有 CLI 在全新临时解压目录复测：`doctor --json`（exit 0）、`windows list --json`（exit 0）、全屏/区域/窗口 `capture`（exit 0，尺寸分别 2560×1600、800×600、窗口外框尺寸精确）、`history`（exit 0）、`ocr`（exit 0）、`record` 5 秒 `audio=none`（exit 0、`hasAudio:false`）与 `audio=system`（exit 0、`hasAudio:true`、`audioFrameCount=500`、`droppedAudioFrames=0`）。`scroll --non-interactive --automatic` 在 `ba27650` 原版上：非周期文本页 exit 0（1380×12901，48 帧，首尾 `段落001`/`段落260` OCR 均在），第 7 节周期徽标 fixture 页 exit 5 `OVERLAP_UNRELIABLE`（原版最小重叠下限过低导致的基线缺陷）。

@@ -5,7 +5,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+#if NETFRAMEWORK
+        LegacyStartup.InitializeForNetFramework();
+#else
         ApplicationConfiguration.Initialize();
+#endif
         Application.Run(new MainForm());
         return 0;
     }
@@ -125,7 +129,7 @@ public sealed class MainForm : Form
             var snapshot = ClipboardTableReader.ReadSnapshotSta();
             TableGridModel? model = null;
             if (!string.IsNullOrWhiteSpace(snapshot.Html) && snapshot.Html.Contains("<table", StringComparison.OrdinalIgnoreCase))
-                model = TableGridParser.ParseHtmlTables(TableGridParser.ExtractHtmlFragment(snapshot.Html));
+                model = TableGridParser.ParseHtmlTables(TableGridParser.ExtractHtmlFragment(snapshot.Html!));
             model ??= TableGridParser.ParseText(snapshot.UnicodeText);
 
             if (model is null)

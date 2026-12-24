@@ -16,7 +16,7 @@ public sealed class Html5PlaybackController
         while (true)
         {
             var state = await State(cancellationToken);
-            if (state.Found && state.Duration > 0 && double.IsFinite(state.Duration))
+            if (state.Found && state.Duration > 0 && Compat.IsFinite(state.Duration))
             {
                 await client.EvaluateAsync($"(()=>{{const v=document.querySelector('video');v.pause();v.currentTime=0;v.playbackRate={speed.ToString(System.Globalization.CultureInfo.InvariantCulture)};return true;}})()", cancellationToken);
                 return state;

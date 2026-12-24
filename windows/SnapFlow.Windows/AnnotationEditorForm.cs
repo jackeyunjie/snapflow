@@ -107,8 +107,8 @@ public sealed class AnnotationEditorForm : Form
         var rect = ImageRectangle;
         var scale = rect.Width / image.Width;
         return new PointF(
-            Math.Clamp((point.X - rect.X) / scale, 0, image.Width),
-            Math.Clamp((point.Y - rect.Y) / scale, 0, image.Height));
+            Compat.Clamp((point.X - rect.X) / scale, 0, image.Width),
+            Compat.Clamp((point.Y - rect.Y) / scale, 0, image.Height));
     }
 
     private void CanvasMouseDown(object? sender, MouseEventArgs e)
@@ -120,7 +120,7 @@ public sealed class AnnotationEditorForm : Form
             var text = TextInputForm.Prompt(this);
             if (!string.IsNullOrWhiteSpace(text))
             {
-                annotations.Add(new TextAnnotation { Start = point, Text = text, Width = Math.Min(600, image.Width - point.X) });
+                annotations.Add(new TextAnnotation { Start = point, Text = text!, Width = Math.Min(600, image.Width - point.X) });
                 dirty = true;
                 canvas.Invalidate();
             }

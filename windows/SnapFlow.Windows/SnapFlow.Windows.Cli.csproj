@@ -66,6 +66,14 @@
     <Compile Include="TableGridParser.cs" Link="TableGridParser.cs" />
     <Compile Include="TableSnapshotRenderer.cs" Link="TableSnapshotRenderer.cs" />
     <Compile Include="DoctorProbes.cs" Link="DoctorProbes.cs" />
+    <Compile Include="BuildInfo.cs" Link="BuildInfo.cs" />
+    <Compile Include="OsVersionGate.cs" Link="OsVersionGate.cs" />
+    <Compile Include="Compat.cs" Link="Compat.cs" />
+    <Compile Include="IRecordingFrameSource.cs" Link="IRecordingFrameSource.cs" />
+    <Compile Include="GdiCaptureSource.cs" Link="GdiCaptureSource.cs" />
+    <Compile Include="OcrBackend.cs" Link="OcrBackend.cs" />
+    <Compile Include="WinRtOcrBackend.cs" Link="WinRtOcrBackend.cs" />
+    <Compile Include="LegacyStartup.cs" Link="LegacyStartup.cs" />
     <Compile Include="ScrollStitcher.cs" Link="ScrollStitcher.cs" />
     <Compile Include="WindowsInputService.cs" Link="WindowsInputService.cs" />
     <Compile Include="RegionSelectionForm.cs" Link="RegionSelectionForm.cs" />

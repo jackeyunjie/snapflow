@@ -36,7 +36,7 @@ public sealed class AudioMixer
             for (var channel = 0; channel < 2; channel++)
             {
                 var value = Read(left, time, channel) + Read(right, time, channel);
-                var pcm = (short)Math.Clamp(value, short.MinValue, short.MaxValue);
+                var pcm = (short)Compat.Clamp(value, short.MinValue, short.MaxValue);
                 var offset = index * 4 + channel * 2;
                 samples[offset] = (byte)pcm;
                 samples[offset + 1] = (byte)(pcm >> 8);

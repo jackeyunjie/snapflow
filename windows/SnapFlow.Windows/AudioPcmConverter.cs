@@ -27,7 +27,7 @@ internal static class AudioPcmConverter
                 var left = ReadSample(input, first, sourceChannel, format);
                 var right = ReadSample(input, second, sourceChannel, format);
                 var sample = left + (right - left) * fraction;
-                var pcm = (short)Math.Clamp((int)Math.Round(sample * short.MaxValue), short.MinValue, short.MaxValue);
+                var pcm = (short)Compat.Clamp((int)Math.Round(sample * short.MaxValue), short.MinValue, short.MaxValue);
                 var offset = index * 4 + channel * 2;
                 output[offset] = (byte)pcm;
                 output[offset + 1] = (byte)(pcm >> 8);

@@ -66,24 +66,24 @@ public sealed class KnowledgePackageWriter
             };
             await WriteJson(Path.Combine(temporary, "manifest.json"), manifest, cancellationToken);
             await WriteJson(Path.Combine(temporary, "chapters.json"), result.Chapters, cancellationToken);
-            await using (var stream = File.Create(Path.Combine(temporary, "images.jsonl")))
+            using (var stream = File.Create(Path.Combine(temporary, "images.jsonl")))
             using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
                 foreach (var image in result.Images)
                     await writer.WriteLineAsync(JsonSerializer.Serialize(image, JsonOptions));
             if (job.Options.Transcript == TranscriptMode.Full)
             {
-                await using var stream = File.Create(Path.Combine(temporary, "transcript.jsonl"));
+                using var stream = File.Create(Path.Combine(temporary, "transcript.jsonl"));
                 using var writer = new StreamWriter(stream, new UTF8Encoding(false));
                 foreach (var segment in result.Transcript)
                     await writer.WriteLineAsync(JsonSerializer.Serialize(segment, JsonOptions));
             }
             var noteName = job.Options.Depth == ExtractionDepth.Deep ? "知识笔记.md" : "一页速查.md";
             var notePath = Path.Combine(temporary, noteName);
-            await File.WriteAllTextAsync(notePath, Markdown(job, result), new UTF8Encoding(false), cancellationToken);
+            await Compat.WriteAllTextAsync(notePath, Markdown(job, result), new UTF8Encoding(false), cancellationToken);
             if (job.Options.Depth == ExtractionDepth.Deep && result.ActionItems.Count > 0)
             {
                 var checklist = string.Join(Environment.NewLine, result.ActionItems.Select(point => $"- [ ] [{Time(point.Start)}–{Time(point.End)}] {point.Text}"));
-                await File.WriteAllTextAsync(Path.Combine(temporary, "执行清单.md"), "# 执行清单" + Environment.NewLine + checklist, new UTF8Encoding(false), cancellationToken);
+                await Compat.WriteAllTextAsync(Path.Combine(temporary, "执行清单.md"), "# 执行清单" + Environment.NewLine + checklist, new UTF8Encoding(false), cancellationToken);
             }
             ObsidianKnowledgeWriter.WriteInPackage(temporary, job, result);
             Directory.Move(temporary, output);
@@ -114,7 +114,7 @@ public sealed class KnowledgePackageWriter
     }
 
     private static async Task WriteJson(string path, object value, CancellationToken cancellationToken) =>
-        await File.WriteAllTextAsync(path, JsonSerializer.Serialize(value, JsonOptions), new UTF8Encoding(false), cancellationToken);
+        await Compat.WriteAllTextAsync(path, JsonSerializer.Serialize(value, JsonOptions), new UTF8Encoding(false), cancellationToken);
 
     private static string Markdown(IngestJob job, ExtractionResult result)
     {

@@ -57,7 +57,7 @@ public sealed class RegionSelectionForm : Form
         audioSelector.SelectedIndex = 0;
         toolbar.Controls.Add(audioSelector);
         if (int.TryParse(Environment.GetEnvironmentVariable("SNAPFLOW_MAX_RECORD_MINUTES"), out var maximumMinutes))
-            durationSelector.Maximum = Math.Clamp(maximumMinutes, 1, 1440);
+            durationSelector.Maximum = Compat.Clamp(maximumMinutes, 1, 1440);
         toolbar.Controls.Add(durationSelector);
         toolbar.Controls.Add(durationLabel);
         var currentScreen = new Button { Text = "当前屏幕", AutoSize = true, Margin = new Padding(5), Padding = new Padding(5) };

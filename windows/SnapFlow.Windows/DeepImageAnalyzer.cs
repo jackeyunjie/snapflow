@@ -47,7 +47,7 @@ public sealed class ImageDeduplicator
         return hash;
     }
 
-    private static int Hamming(ulong left, ulong right) => System.Numerics.BitOperations.PopCount(left ^ right);
+    private static int Hamming(ulong left, ulong right) => Compat.PopCount(left ^ right);
 }
 
 public sealed class DeepImageAnalyzer

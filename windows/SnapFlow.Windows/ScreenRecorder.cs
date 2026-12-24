@@ -17,7 +17,7 @@ public sealed class ScreenRecorder : IRecordingSession
     private readonly SemaphoreSlim terminalGate = new(1, 1);
     private readonly TaskCompletionSource<RecordingDescriptor> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly System.Diagnostics.Stopwatch clock = new();
-    private WindowsGraphicsCaptureSource? source;
+    private IRecordingFrameSource? source;
     private WasapiAudioSource? audioSource;
     private WasapiAudioSource? microphoneSource;
     private AudioMixer? audioMixer;
@@ -47,7 +47,7 @@ public sealed class ScreenRecorder : IRecordingSession
         }
         try
         {
-            var frameSize = recordingOptions.Region?.Size ?? Screen.AllScreens[recordingOptions.DisplayIndex].Bounds.Size;
+            var frameSize = GdiCaptureSource.ResolveCaptureRect(recordingOptions).Size;
             sink = recordingOptions.Format switch
             {
                 RecordingFormat.Mp4 => new Mp4Sink(output!.TemporaryPath, frameSize.Width, frameSize.Height, recordingOptions.Fps, recordingOptions.AudioMode),
@@ -77,7 +77,7 @@ public sealed class ScreenRecorder : IRecordingSession
                     await audioSource.StartAsync(recordingOptions.AudioMode);
                 }
             }
-            source = new WindowsGraphicsCaptureSource();
+            source = CreateFrameSource();
             source.FrameReady += FrameReady;
             source.CaptureFailed += CaptureFailed;
             await source.StartAsync(recordingOptions);
@@ -97,6 +97,15 @@ public sealed class ScreenRecorder : IRecordingSession
             else completion.TrySetException(error);
             throw;
         }
+    }
+
+    private static IRecordingFrameSource CreateFrameSource()
+    {
+#if NETFRAMEWORK
+        return new GdiCaptureSource();
+#else
+        return OsVersionGate.UseGdiCaptureSource ? new GdiCaptureSource() : new WindowsGraphicsCaptureSource();
+#endif
     }
 
     private void FrameReady(CapturedFrame frame)

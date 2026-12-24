@@ -8,7 +8,7 @@ namespace SnapFlow.Windows;
 
 public static class AgentCLI
 {
-    private const string Version = "0.3.1-preview.1";
+    private const string Version = BuildInfo.Version;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -168,24 +168,24 @@ public static class AgentCLI
     {
         var start = new System.Diagnostics.ProcessStartInfo
         {
-            FileName = Environment.ProcessPath ?? "dotnet",
+            FileName = Compat.ProcessPath ?? "dotnet",
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
         if (string.Equals(Path.GetFileNameWithoutExtension(start.FileName), "dotnet", StringComparison.OrdinalIgnoreCase))
-            start.ArgumentList.Add(System.Reflection.Assembly.GetEntryAssembly()!.Location);
-        start.ArgumentList.Add("ingest");
-        start.ArgumentList.Add(ingest.Input is null ? "--url" : "--input");
-        start.ArgumentList.Add(ingest.Input ?? ingest.Url!);
-        start.ArgumentList.Add("--depth"); start.ArgumentList.Add(ingest.Depth.ToString().ToLowerInvariant());
-        start.ArgumentList.Add("--transcript"); start.ArgumentList.Add(ingest.Transcript.ToString().ToLowerInvariant());
-        start.ArgumentList.Add("--acquire"); start.ArgumentList.Add(ingest.Acquisition);
-        start.ArgumentList.Add("--playback-speed"); start.ArgumentList.Add(ingest.PlaybackSpeed.ToString(CultureInfo.InvariantCulture));
-        start.ArgumentList.Add("--max-source-minutes"); start.ArgumentList.Add(ingest.MaxSourceMinutes.ToString(CultureInfo.InvariantCulture));
-        start.ArgumentList.Add("--output"); start.ArgumentList.Add(ingest.OutputPath);
-        start.ArgumentList.Add("--wait"); start.ArgumentList.Add("--json");
+            Compat.AddArgument(start, System.Reflection.Assembly.GetEntryAssembly()!.Location);
+        Compat.AddArgument(start, "ingest");
+        Compat.AddArgument(start, ingest.Input is null ? "--url" : "--input");
+        Compat.AddArgument(start, ingest.Input ?? ingest.Url!);
+        Compat.AddArgument(start, "--depth"); Compat.AddArgument(start, ingest.Depth.ToString().ToLowerInvariant());
+        Compat.AddArgument(start, "--transcript"); Compat.AddArgument(start, ingest.Transcript.ToString().ToLowerInvariant());
+        Compat.AddArgument(start, "--acquire"); Compat.AddArgument(start, ingest.Acquisition);
+        Compat.AddArgument(start, "--playback-speed"); Compat.AddArgument(start, ingest.PlaybackSpeed.ToString(CultureInfo.InvariantCulture));
+        Compat.AddArgument(start, "--max-source-minutes"); Compat.AddArgument(start, ingest.MaxSourceMinutes.ToString(CultureInfo.InvariantCulture));
+        Compat.AddArgument(start, "--output"); Compat.AddArgument(start, ingest.OutputPath);
+        Compat.AddArgument(start, "--wait"); Compat.AddArgument(start, "--json");
         var process = System.Diagnostics.Process.Start(start) ?? throw new IngestException("EXTRACTION_FAILED", "无法启动后台萃取进程。", 5);
         _ = process.StandardOutput.ReadToEndAsync();
         _ = process.StandardError.ReadToEndAsync();
@@ -239,7 +239,7 @@ public static class AgentCLI
         if (durationMinutesText is not null && options.Values.ContainsKey("--duration"))
             throw new CommandException("INVALID_INPUT", "--duration 与 --duration-minutes 只能二选一", 2);
         var configuredMaximum = int.TryParse(Environment.GetEnvironmentVariable("SNAPFLOW_MAX_RECORD_MINUTES"), out var maximumMinutes)
-            ? Math.Clamp(maximumMinutes, 1, 1440) : 120;
+            ? Compat.Clamp(maximumMinutes, 1, 1440) : 120;
         var longRecording = durationMinutesText is not null;
         int duration;
         if (longRecording)
@@ -419,7 +419,7 @@ public static class AgentCLI
             var snapshot = ClipboardTableReader.ReadSnapshotSta();
             TableGridModel? parsed = null;
             if (!string.IsNullOrWhiteSpace(snapshot.Html) && snapshot.Html.Contains("<table", StringComparison.OrdinalIgnoreCase))
-                parsed = TableGridParser.ParseHtmlTables(TableGridParser.ExtractHtmlFragment(snapshot.Html));
+                parsed = TableGridParser.ParseHtmlTables(TableGridParser.ExtractHtmlFragment(snapshot.Html!));
             parsed ??= TableGridParser.ParseText(snapshot.UnicodeText);
             model = parsed ?? throw new CommandException("INVALID_INPUT", "剪贴板里没有识别到表格。支持：网页/文档里复制的表格（HTML）、Markdown 表格、Excel 或飞书单元格区域复制的制表符文本、CSV 文本。", 2);
         }
@@ -610,8 +610,8 @@ public static class AgentCLI
         public CommandException(string code, string message, int exitCode) : base(message) { Code = code; ExitCode = exitCode; }
     }
 
-    private const string Help = """
-    SnapFlow Windows 0.3.1-preview.1 · 截图、双模式长截图、剪贴板表格分带图、有声录制与视频知识萃取
+    private static string Help => $"""
+    SnapFlow Windows {Version} · 截图、双模式长截图、剪贴板表格分带图、有声录制与视频知识萃取
       snapflow doctor --json
       snapflow windows list --json
       snapflow capture --mode fullscreen [--display 0] --output <png|jpg> --json

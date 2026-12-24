@@ -32,13 +32,13 @@ public sealed class MediaOutput
         if (!File.Exists(TemporaryPath) || new FileInfo(TemporaryPath).Length == 0)
             throw new RecordingException("NO_FRAMES", "没有收到可录制的画面，未生成视频。", 4);
         if (!Overwrite && File.Exists(OutputPath)) throw new OutputExistsException($"输出文件已存在：{OutputPath}");
-        File.Move(TemporaryPath, OutputPath, Overwrite);
+        Compat.MoveFile(TemporaryPath, OutputPath, Overwrite);
         completed = true;
         using var hashStream = File.OpenRead(OutputPath);
         return new RecordingDescriptor(
             OutputPath, RecordingOptionsValidator.Extension(format).TrimStart('.'), new FileInfo(OutputPath).Length,
             width, height, duration, frameCount, droppedFrames,
-            Convert.ToHexString(SHA256.HashData(hashStream)).ToLowerInvariant(),
+            Compat.ToHexString(Compat.Sha256HashData(hashStream)).ToLowerInvariant(),
             audioMode.ToString().ToLowerInvariant(), audioMode != RecordingAudioMode.None, audioFrameCount, droppedAudioFrames);
     }
 

@@ -106,13 +106,13 @@ public sealed class IngestJobStore : IIngestJobStore
 
     private string JobPath(string jobId)
     {
-        if (jobId.Any(character => !(char.IsAsciiLetterOrDigit(character) || character == '-')))
+        if (jobId.Any(character => !(Compat.IsAsciiLetterOrDigit(character) || character == '-')))
             throw new IngestException("INVALID_INPUT", "任务 ID 格式不正确。", 2);
         return Path.Combine(root, $"{jobId}.job.json");
     }
 
     private async Task<IngestJob> Read(string path, CancellationToken cancellationToken) =>
-        JsonSerializer.Deserialize<IngestJob>(await File.ReadAllTextAsync(path, cancellationToken), JsonOptions)
+        JsonSerializer.Deserialize<IngestJob>(await Compat.ReadAllTextAsync(path, cancellationToken), JsonOptions)
         ?? throw new IngestException("JOB_INVALID", "任务记录损坏。", 5);
 
     private async Task Write(IngestJob job, CancellationToken cancellationToken)
@@ -120,20 +120,20 @@ public sealed class IngestJobStore : IIngestJobStore
         Directory.CreateDirectory(root);
         var path = JobPath(job.JobId);
         var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(job, JsonOptions), new UTF8Encoding(false), cancellationToken);
-        File.Move(temporary, path, true);
+        await Compat.WriteAllTextAsync(temporary, JsonSerializer.Serialize(job, JsonOptions), new UTF8Encoding(false), cancellationToken);
+        Compat.MoveFile(temporary, path, true);
     }
 
     private static string Hash(IngestOptions options, string inputHash)
     {
         var canonical = string.Join("\n", inputHash, options.Url ?? "", options.Depth, options.Transcript, Path.GetFullPath(options.OutputPath), options.Acquisition, options.PlaybackSpeed, options.MaxSourceMinutes);
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+        return Compat.ToHexString(Compat.Sha256HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }
 
     private static async Task<string> HashInput(string? input, CancellationToken cancellationToken)
     {
         if (input is null) return "";
-        await using var stream = File.OpenRead(input);
-        return Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)).ToLowerInvariant();
+        using var stream = File.OpenRead(input);
+        return Compat.ToHexString(await Compat.Sha256HashDataAsync(stream, cancellationToken)).ToLowerInvariant();
     }
 }

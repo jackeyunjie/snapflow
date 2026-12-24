@@ -75,21 +75,21 @@ public sealed class GifSink : IRecordingSink
     private void WriteHeader()
     {
         var header = System.Text.Encoding.ASCII.GetBytes("GIF89a");
-        stream!.Write(header);
+        Compat.WriteBytes(stream!, header);
         WriteUInt16(Width);
         WriteUInt16(Height);
-        stream.WriteByte(0xf7);
-        stream.WriteByte(0);
-        stream.WriteByte(0);
+        stream!.WriteByte(0xf7);
+        stream!.WriteByte(0);
+        stream!.WriteByte(0);
         for (var index = 0; index < 256; index++)
         {
-            stream.WriteByte((byte)(((index >> 5) & 7) * 255 / 7));
-            stream.WriteByte((byte)(((index >> 2) & 7) * 255 / 7));
-            stream.WriteByte((byte)((index & 3) * 255 / 3));
+            stream!.WriteByte((byte)(((index >> 5) & 7) * 255 / 7));
+            stream!.WriteByte((byte)(((index >> 2) & 7) * 255 / 7));
+            stream!.WriteByte((byte)((index & 3) * 255 / 3));
         }
-        stream.Write(new byte[] { 0x21, 0xff, 0x0b });
-        stream.Write(System.Text.Encoding.ASCII.GetBytes("NETSCAPE2.0"));
-        stream.Write(new byte[] { 3, 1, 0, 0, 0 });
+        Compat.WriteBytes(stream!, new byte[] { 0x21, 0xff, 0x0b });
+        Compat.WriteBytes(stream!, System.Text.Encoding.ASCII.GetBytes("NETSCAPE2.0"));
+        Compat.WriteBytes(stream!, new byte[] { 3, 1, 0, 0, 0 });
     }
 
     private void WriteFrame(CapturedFrame frame)
@@ -97,18 +97,18 @@ public sealed class GifSink : IRecordingSink
         using var scaled = Scale(frame.Image);
         var delay = previousTimestamp is null
             ? Math.Max(1, (int)Math.Round(100.0 / fps))
-            : Math.Clamp((int)Math.Round((frame.Timestamp - previousTimestamp.Value).TotalSeconds * 100), 1, 65535);
+            : Compat.Clamp((int)Math.Round((frame.Timestamp - previousTimestamp.Value).TotalSeconds * 100), 1, 65535);
         previousTimestamp = frame.Timestamp;
-        stream!.Write(new byte[] { 0x21, 0xf9, 4, 4 });
+        Compat.WriteBytes(stream!, new byte[] { 0x21, 0xf9, 4, 4 });
         WriteUInt16(delay);
-        stream.WriteByte(0);
-        stream.WriteByte(0);
-        stream.WriteByte(0x2c);
+        stream!.WriteByte(0);
+        stream!.WriteByte(0);
+        stream!.WriteByte(0x2c);
         WriteUInt16(0);
         WriteUInt16(0);
         WriteUInt16(Width);
         WriteUInt16(Height);
-        stream.WriteByte(0);
+        stream!.WriteByte(0);
         GifLzwEncoder.Encode(Quantize(scaled), stream);
         FrameCount++;
     }
@@ -148,7 +148,7 @@ public sealed class GifSink : IRecordingSink
     private void WriteUInt16(int value)
     {
         stream!.WriteByte((byte)value);
-        stream.WriteByte((byte)(value >> 8));
+        stream!.WriteByte((byte)(value >> 8));
     }
 
     public async Task CompleteAsync()

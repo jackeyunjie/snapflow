@@ -128,7 +128,7 @@ public sealed class LocalApiServer
         var speed = requestJson.PlaybackSpeed ?? 1;
         if (speed is not (1 or 1.5 or 2)) throw new IngestException("INVALID_INPUT", "playbackSpeed 无效。", 2);
         return new IngestOptions(requestJson.Input, requestJson.Url, depth, transcript, Path.GetFullPath(requestJson.OutputPath), true,
-            requestJson.Input is null ? "playback" : "local", speed, Math.Clamp(requestJson.MaxSourceMinutes ?? 120, 1, 1440));
+            requestJson.Input is null ? "playback" : "local", speed, Compat.Clamp(requestJson.MaxSourceMinutes ?? 120, 1, 1440));
     }
 
     private static async Task Write(HttpListenerContext context, int status, object value)
@@ -137,7 +137,7 @@ public sealed class LocalApiServer
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/json; charset=utf-8";
         context.Response.ContentLength64 = bytes.Length;
-        await context.Response.OutputStream.WriteAsync(bytes);
+        await context.Response.OutputStream.WriteAsync(bytes, 0, bytes.Length);
         context.Response.Close();
     }
 

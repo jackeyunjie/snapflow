@@ -2,10 +2,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Windows.Globalization;
-using Windows.Graphics.Imaging;
-using Windows.Media.Ocr;
-using Windows.Storage.Streams;
 
 namespace SnapFlow.Windows;
 
@@ -57,6 +53,15 @@ public static class OcrService
 {
     private const int MaximumFileBytes = 128 * 1024 * 1024;
 
+    public static Task<Dictionary<string, object?>> ProbeEngineAsync()
+    {
+#if NETFRAMEWORK
+        return TesseractOcrBackend.ProbeAsync();
+#else
+        return WinRtOcrBackend.ProbeAsync();
+#endif
+    }
+
     public static async Task<OcrReport> RecognizeAsync(string path)
     {
         var fullPath = Path.GetFullPath(path);
@@ -75,9 +80,9 @@ public static class OcrService
         {
             throw new OcrException("INVALID_INPUT", error.Message, 2);
         }
-        var engine = CreateEngine();
+        var engine = OcrBackendFactory.CreateOrThrow();
         var attempts = new List<OcrAttempt>();
-        var maximumDimension = (int)OcrEngine.MaxImageDimension;
+        var maximumDimension = (int)engine.MaxImageDimension;
         Bitmap? bounded = null;
         Bitmap? upscaled = null;
         Bitmap? contrast = null;
@@ -143,28 +148,8 @@ public static class OcrService
         }
     }
 
-    private static OcrEngine CreateEngine()
-    {
-        try
-        {
-            var chinese = OcrEngine.TryCreateFromLanguage(new Language("zh-Hans-CN"));
-            if (chinese is not null) return chinese;
-            var english = OcrEngine.TryCreateFromLanguage(new Language("en-US"));
-            if (english is not null) return english;
-            throw new OcrException("OCR_UNAVAILABLE", "未安装中文（简体）或英文 Windows OCR 语言包。", 4);
-        }
-        catch (OcrException)
-        {
-            throw;
-        }
-        catch (Exception error)
-        {
-            throw new OcrException("OCR_FAILED", $"无法初始化本机 OCR 引擎：{error.Message}", 5);
-        }
-    }
-
-    private static async Task<string?> RecognizePass(
-        OcrEngine engine,
+    private static async Task<string> RecognizePass(
+        IOcrBackend engine,
         Bitmap image,
         string strategy,
         double scale,
@@ -173,33 +158,15 @@ public static class OcrService
     {
         try
         {
-            using var software = await DecodeAsync(image);
-            var result = await engine.RecognizeAsync(software);
-            var text = result.Text?.Trim() ?? "";
+            var text = (await engine.RecognizeSingleAsync(image))?.Trim() ?? "";
             attempts.Add(new OcrAttempt(strategy, scale, null, text.Length, image.Width, image.Height, enhanced, null));
             return text;
         }
         catch (Exception error)
         {
             attempts.Add(new OcrAttempt(strategy, scale, null, 0, image.Width, image.Height, enhanced, error.Message));
-            return null;
+            return "";
         }
-    }
-
-    private static async Task<SoftwareBitmap> DecodeAsync(Bitmap image)
-    {
-        using var png = new MemoryStream();
-        image.Save(png, ImageFormat.Png);
-        using var stream = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(stream))
-        {
-            writer.WriteBytes(png.ToArray());
-            await writer.StoreAsync();
-            writer.DetachStream();
-        }
-        stream.Seek(0);
-        var decoder = await BitmapDecoder.CreateAsync(stream);
-        return await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
     }
 
     private static Bitmap Resize(Bitmap source, double scale)
@@ -240,7 +207,7 @@ public static class OcrService
                 for (var index = 0; index < bytes.Length; index += 4)
                 {
                     var gray = bytes[index] * 0.114 + bytes[index + 1] * 0.587 + bytes[index + 2] * 0.299;
-                    var value = (byte)Math.Clamp((gray - 128) * 1.6 + 128, 0, 255);
+                    var value = (byte)Compat.Clamp((gray - 128) * 1.6 + 128, 0, 255);
                     bytes[index] = value;
                     bytes[index + 1] = value;
                     bytes[index + 2] = value;

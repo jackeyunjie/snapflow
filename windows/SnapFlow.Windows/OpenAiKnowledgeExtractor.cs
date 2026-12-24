@@ -47,7 +47,7 @@ public sealed class OpenAiKnowledgeExtractor : IVideoKnowledgeExtractor
         catch (HttpRequestException error) { throw new IngestException("EXTRACTION_FAILED", $"LLM 网络请求失败：{error.Message}", 5); }
         using (response)
         {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var body = await Compat.ReadContentStringAsync(response.Content, cancellationToken);
             if (!response.IsSuccessStatusCode) throw new IngestException("EXTRACTION_FAILED", $"LLM HTTP {(int)response.StatusCode}：{body[..Math.Min(500, body.Length)]}", 5);
             return Parse(body, media, transcript, images);
         }

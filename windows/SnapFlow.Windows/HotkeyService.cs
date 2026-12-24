@@ -127,7 +127,7 @@ public sealed class HotkeyService : NativeWindow, IDisposable
         try
         {
             File.WriteAllText(temporary, JsonSerializer.Serialize(settings), new UTF8Encoding(false));
-            File.Move(temporary, SettingsPath, true);
+            Compat.MoveFile(temporary, SettingsPath, true);
         }
         finally
         {

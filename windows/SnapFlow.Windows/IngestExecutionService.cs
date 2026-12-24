@@ -39,13 +39,13 @@ public sealed class IngestExecutionService
             var audioNormalized = playbackTimeline is not null && options.PlaybackSpeed != 1;
             if (audioNormalized)
                 await mediaService.NormalizePlaybackAudioAsync(media, options.PlaybackSpeed, Path.Combine(work, "audio-source-tempo.wav"), cancellationToken);
-            await File.WriteAllTextAsync(Path.Combine(work, "media.json"), JsonSerializer.Serialize(media, JsonOptions), cancellationToken);
+            await Compat.WriteAllTextAsync(Path.Combine(work, "media.json"), JsonSerializer.Serialize(media, JsonOptions), cancellationToken);
             job.Status = IngestJobStatus.Processing;
             job.Progress = 0.25;
             await store.UpdateAsync(job, cancellationToken);
             var segments = await TranscriptionProviders.Create(mediaService).TranscribeAsync(media, cancellationToken);
             if (audioNormalized) segments = segments.Select(segment => segment with { TimeBasis = "source" }).ToArray();
-            await File.WriteAllTextAsync(Path.Combine(work, "transcript.json"), JsonSerializer.Serialize(segments, JsonOptions), cancellationToken);
+            await Compat.WriteAllTextAsync(Path.Combine(work, "transcript.json"), JsonSerializer.Serialize(segments, JsonOptions), cancellationToken);
             job.Progress = 0.5;
             await store.UpdateAsync(job, cancellationToken);
             var frames = await new FrameExtractionService(mediaService).ExtractAsync(media, options.Depth, segments, Path.Combine(work, "frames"), cancellationToken);

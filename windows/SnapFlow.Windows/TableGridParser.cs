@@ -29,7 +29,7 @@ public static class TableGridParser
     public static TableGridModel? ParseText(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
-        var text = raw[0] == '\uFEFF' ? raw[1..] : raw;
+        var text = raw![0] == '\uFEFF' ? raw[1..] : raw;
         return ParseMarkdown(text) ?? ParseTsv(text) ?? ParseCsv(text);
     }
 
@@ -55,7 +55,7 @@ public static class TableGridParser
     private static string CleanCell(string? s)
     {
         if (string.IsNullOrEmpty(s)) return "";
-        var t = s.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+        var t = s!.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
         if (t.Length > 0 && t[0] == '\uFEFF') t = t[1..].Trim();
         return t;
     }
@@ -227,7 +227,7 @@ public static class TableGridParser
     public static TableGridModel? ParseHtmlTables(string? html)
     {
         if (string.IsNullOrWhiteSpace(html)) return null;
-        var root = ParseHtmlFragmentTree(html);
+        var root = ParseHtmlFragmentTree(html!);
         var hiddenSet = new HashSet<HtmlNode>();
         var allTables = new List<HtmlNode>();
         var topTables = new List<HtmlNode>();
@@ -326,7 +326,7 @@ public static class TableGridParser
     private static int GetSpan(HtmlNode cell, string attr, int min, int max)
     {
         if (cell.Attrs.TryGetValue(attr, out var raw) && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
-            return Math.Clamp(v, min, max);
+            return Compat.Clamp(v, min, max);
         return min;
     }
 

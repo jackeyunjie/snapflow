@@ -20,7 +20,7 @@ public sealed class CaptureService
     public IReadOnlyList<WindowInfo> ListWindows()
     {
         var windows = new List<WindowInfo>();
-        var currentProcess = (uint)Environment.ProcessId;
+        var currentProcess = (uint)Compat.ProcessId;
         EnumWindows((handle, _) =>
         {
             if (!IsWindowVisible(handle) || GetWindowTextLength(handle) == 0) return true;
@@ -141,7 +141,7 @@ public static class ImageOutput
             }
             try
             {
-                File.Move(temporary, fullPath, overwrite);
+                Compat.MoveFile(temporary, fullPath, overwrite);
             }
             catch (IOException) when (!overwrite && File.Exists(fullPath))
             {
@@ -149,7 +149,7 @@ public static class ImageOutput
             }
             return new ImageDescriptor(
                 fullPath, new FileInfo(fullPath).Length, image.Width, image.Height,
-                Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fullPath))).ToLowerInvariant());
+                Compat.ToHexString(Compat.Sha256HashData(File.ReadAllBytes(fullPath))).ToLowerInvariant());
         }
         finally
         {

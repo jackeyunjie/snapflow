@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\SnapFlow.Windows\ScrollStepPlanner.cs" Link="ScrollStepPlanner.cs" />
+    <Compile Include="..\..\SnapFlow.Windows\Compat.cs" Link="Compat.cs" />
   </ItemGroup>
 </Project>

@@ -75,7 +75,7 @@ public sealed class BrowserPlaybackSource
     private static string BrowserProfile(string url)
     {
         var host = new Uri(url).Host;
-        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(host)))[..16].ToLowerInvariant();
+        var hash = Compat.ToHexString(Compat.Sha256HashData(System.Text.Encoding.UTF8.GetBytes(host)))[..16].ToLowerInvariant();
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnapFlow", "BrowserProfiles", hash);
     }
 

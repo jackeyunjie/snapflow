@@ -64,7 +64,7 @@ public static class RecordingOptionsValidator
         if (options.Fps is < 1 or > 30) throw new RecordingException("INVALID_INPUT", "录制帧率必须为 1–30 fps。", 2);
         if (options.MaxWidth is < 160 or > 1920) throw new RecordingException("INVALID_INPUT", "GIF 宽度必须为 160–1920 像素。", 2);
         if (options.DurationSeconds is < 1 or > 86400) throw new RecordingException("INVALID_INPUT", "录制时长必须在 1 秒至 24 小时内。", 2);
-        if (!Enum.IsDefined(options.AudioMode) || options.Format == RecordingFormat.Gif && options.AudioMode != RecordingAudioMode.None)
+        if (!Enum.IsDefined(typeof(RecordingAudioMode), options.AudioMode) || options.Format == RecordingFormat.Gif && options.AudioMode != RecordingAudioMode.None)
             throw new RecordingException("INVALID_INPUT", "GIF 只支持静音录制。", 2);
         if (options.Region is Rectangle region)
         {

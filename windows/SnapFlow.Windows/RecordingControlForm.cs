@@ -65,7 +65,8 @@ public sealed class RecordingControlForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        SetWindowDisplayAffinity(Handle, 0x00000011);
+        if (OsVersionGate.SupportsExcludeFromCapture)
+            SetWindowDisplayAffinity(Handle, 0x00000011);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

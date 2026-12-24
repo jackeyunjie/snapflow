@@ -46,7 +46,7 @@ public sealed class FrameExtractionService
 
     private static IReadOnlyList<double> StandardTimes(double duration)
     {
-        var count = Math.Clamp((int)Math.Ceiling(duration / 10), 1, 6);
+        var count = Compat.Clamp((int)Math.Ceiling(duration / 10), 1, 6);
         return Enumerable.Range(0, count).Select(index => Math.Min(duration - 0.05, duration * (index + 0.5) / count)).ToArray();
     }
 

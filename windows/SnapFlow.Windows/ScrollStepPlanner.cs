@@ -18,7 +18,7 @@ public sealed class ScrollStepPlanner
     {
         if (double.IsNaN(initialPixelsPerDetent) || double.IsInfinity(initialPixelsPerDetent) || initialPixelsPerDetent <= 0)
             throw new ArgumentOutOfRangeException(nameof(initialPixelsPerDetent), "每格滚轮像素估计必须为正数。");
-        PixelsPerDetentEstimate = Math.Clamp(initialPixelsPerDetent, 5.0, 400.0);
+        PixelsPerDetentEstimate = Compat.Clamp(initialPixelsPerDetent, 5.0, 400.0);
         CurrentDetents = 1;
     }
 
@@ -82,10 +82,9 @@ public sealed class ScrollStepPlanner
 
     private int ClampDetents(int value, int frameHeight)
     {
-        var maxDetents = Math.Clamp((int)Math.Ceiling(frameHeight * 0.65 / Math.Max(5.0, PixelsPerDetentEstimate)), 2, 40);
-        return Math.Clamp(value, 1, maxDetents);
+        var maxDetents = Compat.Clamp((int)Math.Ceiling(frameHeight * 0.65 / Math.Max(5.0, PixelsPerDetentEstimate)), 2, 40);
+        return Compat.Clamp(value, 1, maxDetents);
     }
 
-    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
-        $"ScrollStepPlanner(detents={CurrentDetents}, pxPerDetent={PixelsPerDetentEstimate:F1}, overlapFails={ConsecutiveOverlapFailures})");
+    public override string ToString() => FormattableString.Invariant($"ScrollStepPlanner(detents={CurrentDetents}, pxPerDetent={PixelsPerDetentEstimate:F1}, overlapFails={ConsecutiveOverlapFailures})");
 }

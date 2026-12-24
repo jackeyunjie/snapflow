@@ -37,7 +37,7 @@ public sealed class WindowsSpeechTranscriptionProvider : ITranscriptionProvider
     public async Task<IReadOnlyList<TranscriptSegment>> TranscribeAsync(MediaManifest media, CancellationToken cancellationToken)
     {
         if (media.AudioPath is null) throw new IngestException("TRANSCRIPTION_FAILED", "尚未抽取音频。", 5);
-        var timeout = TimeSpan.FromSeconds(Math.Clamp(media.DurationSeconds * 3 + 120, 120, 1800));
+        var timeout = TimeSpan.FromSeconds(Compat.Clamp(media.DurationSeconds * 3 + 120, 120, 1800));
         var script = Script.Replace("__AUDIO_PATH__", media.AudioPath.Replace("'", "''"), StringComparison.Ordinal);
         var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
         var result = await ExternalProcess.RunAsync("powershell.exe", new[]

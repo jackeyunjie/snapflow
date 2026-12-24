@@ -54,7 +54,7 @@ public sealed class OpenAiTranscriptionProvider : ITranscriptionProvider
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         using var form = new MultipartFormDataContent();
-        await using var stream = File.OpenRead(path);
+        using var stream = File.OpenRead(path);
         var file = new StreamContent(stream);
         file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
         form.Add(file, "file", Path.GetFileName(path));
@@ -62,7 +62,7 @@ public sealed class OpenAiTranscriptionProvider : ITranscriptionProvider
         form.Add(new StringContent("verbose_json"), "response_format");
         form.Add(new StringContent("segment"), "timestamp_granularities[]");
         using var response = await PostAsync(client, baseUrl.TrimEnd('/') + "/audio/transcriptions", form, cancellationToken);
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var body = await Compat.ReadContentStringAsync(response.Content, cancellationToken);
         if (!response.IsSuccessStatusCode)
             throw new IngestException("TRANSCRIPTION_FAILED", $"ASR HTTP {(int)response.StatusCode}：{body[..Math.Min(500, body.Length)]}", 5);
         try
@@ -79,7 +79,7 @@ public sealed class OpenAiTranscriptionProvider : ITranscriptionProvider
             }
             var text = root.GetProperty("text").GetString()?.Trim();
             if (string.IsNullOrWhiteSpace(text)) throw new IngestException("TRANSCRIPTION_FAILED", "ASR 返回空文本。", 5);
-            return new[] { new TranscriptSegment(offset, offset + duration, text) };
+            return new[] { new TranscriptSegment(offset, offset + duration, text!) };
         }
         catch (Exception error) when (error is JsonException or InvalidOperationException or FormatException)
         {

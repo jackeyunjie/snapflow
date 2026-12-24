@@ -167,7 +167,12 @@ internal sealed class ScrollCaptureHudForm : Form
         return b;
     }
 
-    private double ScaleFactor => DeviceDpi / 96.0;
+    private double ScaleFactor =>
+#if NETFRAMEWORK
+        Compat.GetWindowDpiForScale(IsHandleCreated ? Handle : IntPtr.Zero) / 96.0;
+#else
+        DeviceDpi / 96.0;
+#endif
     private int S(double logical) => (int)Math.Round(logical * ScaleFactor, MidpointRounding.AwayFromZero);
 
     private void ApplyModeVisuals()
@@ -229,7 +234,7 @@ internal sealed class ScrollCaptureHudForm : Form
 
         var desiredLogical = (int)Math.Ceiling((statusW + gap + buttonsW + 2 * marginX) / ScaleFactor);
         var maxLogical = lastHint is { Length: > 16 } ? 820 : 660;
-        currentLogicalWidth = Math.Clamp(Math.Max(desiredLogical, 600), 600, maxLogical);
+        currentLogicalWidth = Compat.Clamp(Math.Max(desiredLogical, 600), 600, maxLogical);
         var widthPhys = S(currentLogicalWidth);
         var heightPhys = S(60);
 
@@ -333,10 +338,13 @@ internal sealed class ScrollCaptureHudForm : Form
         if (IsHandleCreated)
         {
             SetWindowPos(Handle, HwndTopmost, target.X, target.Y, target.Width, target.Height, SwpNoActivate);
-            if (target.IntersectsWith(region))
+            if (target.IntersectsWith(region) && OsVersionGate.SupportsExcludeFromCapture)
                 DisplayAffinityExcluded = SetWindowDisplayAffinity(Handle, WdaExcludeFromCapture);
             else
+            {
+                DisplayAffinityExcluded = false;
                 SetWindowDisplayAffinity(Handle, WdaNone);
+            }
         }
         else
         {
@@ -347,14 +355,14 @@ internal sealed class ScrollCaptureHudForm : Form
     private static Rectangle ComputeOutsidePosition(Rectangle region, Rectangle workArea, int w, int h)
     {
         if (region.Right + 16 + w <= workArea.Right)
-            return new Rectangle(region.Right + 16, Math.Clamp(region.Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - h)), w, h);
+            return new Rectangle(region.Right + 16, Compat.Clamp(region.Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - h)), w, h);
         if (region.Left - w - 16 >= workArea.Left)
-            return new Rectangle(region.Left - w - 16, Math.Clamp(region.Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - h)), w, h);
+            return new Rectangle(region.Left - w - 16, Compat.Clamp(region.Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - h)), w, h);
         if (region.Top - h - 16 >= workArea.Top)
-            return new Rectangle(Math.Clamp(region.Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - w)), region.Top - h - 16, w, h);
+            return new Rectangle(Compat.Clamp(region.Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - w)), region.Top - h - 16, w, h);
         if (region.Bottom + 16 + h <= workArea.Bottom)
-            return new Rectangle(Math.Clamp(region.Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - w)), region.Bottom + 16, w, h);
-        return new Rectangle(Math.Clamp(workArea.Right - w - 8, workArea.Left, Math.Max(workArea.Left, workArea.Right - w)), workArea.Top + 8, w, h);
+            return new Rectangle(Compat.Clamp(region.Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - w)), region.Bottom + 16, w, h);
+        return new Rectangle(Compat.Clamp(workArea.Right - w - 8, workArea.Left, Math.Max(workArea.Left, workArea.Right - w)), workArea.Top + 8, w, h);
     }
 
     public void KeepTopmostNoActivate()

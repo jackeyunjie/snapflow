@@ -1,5 +1,7 @@
 using System.Diagnostics;
+#if !NETFRAMEWORK
 using Windows.Storage;
+#endif
 
 namespace SnapFlow.Windows;
 
@@ -39,6 +41,7 @@ public sealed class MediaHistory
         var height = 0;
         double? duration = null;
         int? frameCount = null;
+#if !NETFRAMEWORK
         try
         {
             var file = StorageFile.GetFileFromPathAsync(fullPath).AsTask().GetAwaiter().GetResult();
@@ -48,6 +51,7 @@ public sealed class MediaHistory
             if (properties.Duration > TimeSpan.Zero) duration = properties.Duration.TotalSeconds;
         }
         catch { }
+#endif
         if (Path.GetExtension(fullPath).Equals(".gif", StringComparison.OrdinalIgnoreCase))
         {
             using var image = Image.FromFile(fullPath);
@@ -86,7 +90,7 @@ public sealed class MediaHistory
         try
         {
             File.Copy(input, temporary);
-            File.Move(temporary, output, overwrite);
+            Compat.MoveFile(temporary, output, overwrite);
             return output;
         }
         finally

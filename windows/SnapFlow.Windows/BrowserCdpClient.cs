@@ -46,9 +46,9 @@ public sealed class BrowserCdpClient : IDisposable
                 if (DateTime.UtcNow > deadline) throw new IngestException("PLAYBACK_CONTROL_FAILED", "等待浏览器调试端口超时。", 5);
                 await Task.Delay(200, cancellationToken);
             }
-            var lines = await File.ReadAllLinesAsync(portFile, cancellationToken);
+            var lines = await Compat.ReadAllLinesAsync(portFile, cancellationToken);
             using var http = new HttpClient();
-            var targetsText = await http.GetStringAsync($"http://127.0.0.1:{lines[0]}/json/list", cancellationToken);
+            var targetsText = await Compat.HttpGetStringAsync(http, $"http://127.0.0.1:{lines[0]}/json/list", cancellationToken);
             using var targets = JsonDocument.Parse(targetsText);
             var socketUrl = targets.RootElement.EnumerateArray()
                 .Where(target => target.GetProperty("type").GetString() == "page")
@@ -83,7 +83,7 @@ public sealed class BrowserCdpClient : IDisposable
     {
         var id = Interlocked.Increment(ref nextId);
         var payload = JsonSerializer.Serialize(new { id, method, @params = parameters });
-        await socket.SendAsync(Encoding.UTF8.GetBytes(payload), WebSocketMessageType.Text, true, cancellationToken);
+        await Compat.WsSendAsync(socket, Encoding.UTF8.GetBytes(payload), WebSocketMessageType.Text, true, cancellationToken);
         while (true)
         {
             var message = await Receive(cancellationToken);
@@ -101,7 +101,7 @@ public sealed class BrowserCdpClient : IDisposable
         using var stream = new MemoryStream();
         while (true)
         {
-            var result = await socket.ReceiveAsync(buffer, cancellationToken);
+            var result = await Compat.WsReceiveAsync(socket, buffer, cancellationToken);
             if (result.MessageType == WebSocketMessageType.Close) throw new IngestException("PLAYBACK_CONTROL_FAILED", "浏览器调试连接已关闭。", 5);
             stream.Write(buffer, 0, result.Count);
             if (result.EndOfMessage) return Encoding.UTF8.GetString(stream.ToArray());
@@ -115,7 +115,7 @@ public sealed class BrowserCdpClient : IDisposable
         try { if (socket.State == WebSocketState.Open) socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "done", CancellationToken.None).GetAwaiter().GetResult(); }
         catch { }
         socket.Dispose();
-        try { if (!keepBrowserOpen && BrowserProcess is not null && !BrowserProcess.HasExited) BrowserProcess.Kill(true); }
+        try { if (!keepBrowserOpen && BrowserProcess is not null && !BrowserProcess.HasExited) Compat.KillProcessTree(BrowserProcess); }
         catch { }
         BrowserProcess?.Dispose();
     }

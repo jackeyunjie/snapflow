@@ -38,12 +38,12 @@ public sealed class ScrollStitcher : IDisposable
 
     public ScrollStitcher(int maxHeight = 32_768)
     {
-        maximumHeight = Math.Clamp(maxHeight, 1, 32_768);
+        maximumHeight = Compat.Clamp(maxHeight, 1, 32_768);
     }
 
     public ScrollUpdate Append(Bitmap image)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        Compat.ThrowIfObjectDisposed(disposed, this);
         if (FrameCount >= 60) throw new ScrollException("FRAME_LIMIT", "已达到 60 屏上限，请完成长图或取消。");
         var next = Rasterize(image);
         if (last is null)
@@ -106,7 +106,7 @@ public sealed class ScrollStitcher : IDisposable
 
     internal void Reanchor(Bitmap image)
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        Compat.ThrowIfObjectDisposed(disposed, this);
         var next = Rasterize(image);
         try
         {
@@ -139,7 +139,7 @@ public sealed class ScrollStitcher : IDisposable
 
     public Bitmap Render()
     {
-        ObjectDisposedException.ThrowIf(disposed, this);
+        Compat.ThrowIfObjectDisposed(disposed, this);
         if (segments.Count == 0) throw new ScrollException("NO_FRAMES", "尚未截取任何画面。");
         ValidateSize(segments[0].Width, OutputHeight);
         var output = new Bitmap(segments[0].Width, OutputHeight, PixelFormat.Format32bppArgb);
@@ -161,7 +161,7 @@ public sealed class ScrollStitcher : IDisposable
 
     private static Candidate BestOverlap(Raster previous, Raster next)
     {
-        var minimumOverlap = Math.Clamp((int)Math.Round(previous.Height * 0.35), Math.Min(32, Math.Max(8, previous.Height / 4)), Math.Max(1, previous.Height - 8));
+        var minimumOverlap = Compat.Clamp((int)Math.Round(previous.Height * 0.35), Math.Min(32, Math.Max(8, previous.Height / 4)), Math.Max(1, previous.Height - 8));
         var columnStep = Math.Max(1, previous.Width / 128);
         var sampledCols = new List<int>(previous.Width / columnStep + 1);
         var colTiles = new List<int>(previous.Width / columnStep + 1);
@@ -248,7 +248,7 @@ public sealed class ScrollStitcher : IDisposable
                 scores[count++] = tileDiff[i] / tileWeight[i] / 255;
         }
         if (count == 0) return 1;
-        scores[..count].Sort();
+        Compat.SortSpanPrefix(scores, count);
         return scores[Math.Min(count - 1, (int)((count - 1) * 0.75))];
     }
 

@@ -124,7 +124,7 @@ public sealed class Mp4Sink : IRecordingSink
             if (subtype == MediaFoundationNative.VideoFormatH264)
             {
                 MediaFoundationNative.SetUInt32(type, MediaFoundationNative.MtAverageBitrate,
-                    (uint)Math.Clamp((double)Width * Height * fps * 0.12, 1_000_000, 20_000_000));
+                    (uint)Compat.Clamp((double)Width * Height * fps * 0.12, 1_000_000, 20_000_000));
                 MediaFoundationNative.SetUInt32(type, MediaFoundationNative.MtMpeg2Profile, 77);
             }
             else
@@ -237,7 +237,7 @@ public sealed class Mp4Sink : IRecordingSink
                 var blue = source[offset];
                 var green = source[offset + 1];
                 var red = source[offset + 2];
-                pixels[y * Width + x] = (byte)Math.Clamp(((66 * red + 129 * green + 25 * blue + 128) >> 8) + 16, 0, 255);
+                pixels[y * Width + x] = (byte)Compat.Clamp(((66 * red + 129 * green + 25 * blue + 128) >> 8) + 16, 0, 255);
             }
             for (var y = 0; y < Height; y += 2)
             for (var x = 0; x < Width; x += 2)
@@ -255,8 +255,8 @@ public sealed class Mp4Sink : IRecordingSink
                 green /= 4;
                 blue /= 4;
                 var uv = ySize + y / 2 * Width + x;
-                pixels[uv] = (byte)Math.Clamp(((-38 * red - 74 * green + 112 * blue + 128) >> 8) + 128, 0, 255);
-                pixels[uv + 1] = (byte)Math.Clamp(((112 * red - 94 * green - 18 * blue + 128) >> 8) + 128, 0, 255);
+                pixels[uv] = (byte)Compat.Clamp(((-38 * red - 74 * green + 112 * blue + 128) >> 8) + 128, 0, 255);
+                pixels[uv + 1] = (byte)Compat.Clamp(((112 * red - 94 * green - 18 * blue + 128) >> 8) + 128, 0, 255);
             }
         }
         finally { bitmap.UnlockBits(bits); }

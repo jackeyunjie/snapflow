@@ -1,3 +1,4 @@
+#if !NETFRAMEWORK
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using Windows.Graphics.Capture;
@@ -7,7 +8,7 @@ using WinRT;
 
 namespace SnapFlow.Windows;
 
-public sealed class WindowsGraphicsCaptureSource : IDisposable
+public sealed class WindowsGraphicsCaptureSource : IRecordingFrameSource
 {
     private static readonly Guid DxgiDeviceId = new("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
     private static readonly Guid GraphicsCaptureItemId = new("79c3f95b-31f7-4ec2-a464-632ef5d30760");
@@ -68,7 +69,8 @@ public sealed class WindowsGraphicsCaptureSource : IDisposable
                 direct3DDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
             framePool.FrameArrived += FrameArrived;
             session = framePool.CreateCaptureSession(item);
-            session.IsCursorCaptureEnabled = captureOptions.ShowCursor;
+            if (OsVersionGate.SupportsWgcCursorProperty)
+                session.IsCursorCaptureEnabled = captureOptions.ShowCursor;
             clock.Start();
             session.StartCapture();
             return Task.CompletedTask;
@@ -150,9 +152,9 @@ public sealed class WindowsGraphicsCaptureSource : IDisposable
         var y = (int)((long)(selected.Y - bounds.Y) * sourceHeight / bounds.Height);
         var width = (int)((long)selected.Width * sourceWidth / bounds.Width);
         var height = (int)((long)selected.Height * sourceHeight / bounds.Height);
-        x = Math.Clamp(x, 0, sourceWidth - 1);
-        y = Math.Clamp(y, 0, sourceHeight - 1);
-        return new Rectangle(x, y, Math.Clamp(width, 1, sourceWidth - x), Math.Clamp(height, 1, sourceHeight - y));
+        x = Compat.Clamp(x, 0, sourceWidth - 1);
+        y = Compat.Clamp(y, 0, sourceHeight - 1);
+        return new Rectangle(x, y, Compat.Clamp(width, 1, sourceWidth - x), Compat.Clamp(height, 1, sourceHeight - y));
     }
 
     public Task StopAsync()
@@ -207,3 +209,4 @@ public sealed class WindowsGraphicsCaptureSource : IDisposable
         [PreserveSig] int GetInterface(ref Guid id, out IntPtr result);
     }
 }
+#endif

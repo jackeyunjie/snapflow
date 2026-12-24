@@ -135,13 +135,13 @@ public sealed class SegmentedRecordingService : IRecordingSession
         if (result.ExitCode != 0 || !File.Exists(temporary))
             throw new RecordingException("PARTIAL_OUTPUT", $"分段已保留在 {work}，合并失败：{result.StandardError.Trim()}");
         if (!overwrite && File.Exists(outputPath)) throw new OutputExistsException($"输出文件已存在：{outputPath}");
-        File.Move(temporary, outputPath, overwrite);
+        Compat.MoveFile(temporary, outputPath, overwrite);
         var bytes = new FileInfo(outputPath).Length;
         using var hashStream = File.OpenRead(outputPath);
         return new RecordingDescriptor(
             outputPath, "mp4", bytes, timeline.Segments.Max(segment => segment.PixelWidth), timeline.Segments.Max(segment => segment.PixelHeight),
             timeline.Segments.Sum(segment => segment.Duration), timeline.Segments.Sum(segment => segment.FrameCount), timeline.Segments.Sum(segment => segment.DroppedFrames),
-            Convert.ToHexString(SHA256.HashData(hashStream)).ToLowerInvariant(), options!.AudioMode.ToString().ToLowerInvariant(), options.AudioMode != RecordingAudioMode.None,
+            Compat.ToHexString(Compat.Sha256HashData(hashStream)).ToLowerInvariant(), options!.AudioMode.ToString().ToLowerInvariant(), options.AudioMode != RecordingAudioMode.None,
             timeline.Segments.Sum(segment => segment.AudioFrameCount), timeline.Segments.Sum(segment => segment.DroppedAudioFrames));
     }
 

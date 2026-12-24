@@ -57,7 +57,7 @@ public static class TableSnapshotRenderer
     public static TableBandLayoutPlan MakePlan(TableGridModel model, string layoutName, int bandWidth = DefaultBandWidth)
     {
         if (layoutName is not ("banded" or "full")) throw new ArgumentException("layout 只支持 banded 或 full", nameof(layoutName));
-        var limit = Math.Clamp(bandWidth, MinBandWidth, MaxBandWidth);
+        var limit = Compat.Clamp(bandWidth, MinBandWidth, MaxBandWidth);
         var widths = ComputeColumnWidths(model);
         var groups = new List<List<int>>();
         var naturalWidth = Math.Max(200, (int)Math.Round(widths.Sum(), MidpointRounding.AwayFromZero));
@@ -361,18 +361,12 @@ public static class TableSnapshotRenderer
             {
                 foreach (var line in s.Split('\n').Take(6))
                 {
-                    var visual = 0.0;
-                    var count = 0;
-                    foreach (var rune in line.EnumerateRunes())
-                    {
-                        if (count++ >= 60) break;
-                        visual += rune.Value > 255 ? 1.75 : 1.0;
-                    }
+                    var visual = Compat.MeasureVisualWidth(line, 60);
                     if (visual > maxVisual) maxVisual = visual;
                 }
             }
             var px = Math.Round(maxVisual * 8.5 + 34, MidpointRounding.AwayFromZero);
-            widths.Add(Math.Clamp(px, 96.0, 320.0));
+            widths.Add(Compat.Clamp(px, 96.0, 320.0));
         }
         return widths;
     }
@@ -384,8 +378,8 @@ public static class TableSnapshotRenderer
         var scale = Math.Min(2.0, Math.Min(maxDimension / logicalW, Math.Min(maxDimension / logicalH, Math.Sqrt(maxPixelsBudget / (logicalW * logicalH)))));
         scale = Math.Max(0.0001, scale);
 
-        var pixelW = Math.Clamp((int)Math.Round(logicalW * scale, MidpointRounding.AwayFromZero), 1, 32768);
-        var pixelH = Math.Clamp((int)Math.Round(logicalH * scale, MidpointRounding.AwayFromZero), 1, 32768);
+        var pixelW = Compat.Clamp((int)Math.Round(logicalW * scale, MidpointRounding.AwayFromZero), 1, 32768);
+        var pixelH = Compat.Clamp((int)Math.Round(logicalH * scale, MidpointRounding.AwayFromZero), 1, 32768);
         while ((double)pixelW * pixelH > 50_000_000.0)
         {
             scale *= 0.95;

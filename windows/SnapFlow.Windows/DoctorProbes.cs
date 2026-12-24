@@ -5,10 +5,6 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using Windows.Globalization;
-using Windows.Graphics.Imaging;
-using Windows.Media.Ocr;
-using Windows.Storage.Streams;
 
 namespace SnapFlow.Windows;
 
@@ -84,6 +80,9 @@ public static class DoctorProbes
             Loop = Flag(loop),
             UserInteractive = Environment.UserInteractive,
             Browser = Flag(browserProbe),
+            UseGdiCapture = OsVersionGate.UseGdiCaptureSource,
+            WebSocketOk = OsVersionGate.SupportsWebSocket,
+            Mp4EncoderOk = ProbeMp4EncoderSupported(),
             History = Flag(historyProbe),
             HistoryDetail = Text(historyProbe.GetValueOrDefault("detail") as string),
             CloudAsrConfigured = IsCloudAsrConfigured()
@@ -96,9 +95,14 @@ public static class DoctorProbes
 
         return new Dictionary<string, object?>
         {
-            ["cliVersion"] = "0.3.1-preview.1",
+            ["cliVersion"] = BuildInfo.Version,
             ["platform"] = "windows",
             ["operatingSystem"] = Environment.OSVersion.VersionString,
+            ["osVersionNumber"] = OsVersionGate.Current.ToString(),
+            ["operatingSystemReal"] = OsVersionGate.FriendlyName(OsVersionGate.Current),
+            ["runtimeDescription"] = RuntimeInformation.FrameworkDescription,
+            ["distribution"] = BuildInfo.Distribution,
+            ["videoFrameSource"] = OsVersionGate.UseGdiCaptureSource ? "gdi" : "wgc",
             ["architecture"] = RuntimeInformation.OSArchitecture.ToString(),
             ["displayCount"] = Screen.AllScreens.Length,
             ["networkRequired"] = false,
@@ -173,6 +177,9 @@ public static class DoctorProbes
         public bool History { get; set; }
         public string HistoryDetail { get; set; } = "";
         public bool CloudAsrConfigured { get; set; }
+        public bool UseGdiCapture { get; set; }
+        public bool WebSocketOk { get; set; } = true;
+        public bool Mp4EncoderOk { get; set; } = true;
 
         public static ProbeSignals AllTrue() => new()
         {
@@ -204,6 +211,11 @@ public static class DoctorProbes
     {
         var screenOk = s.ScreenGdi;
         var wgcOk = s.Wgc;
+        var gdiRecordMode = s.UseGdiCapture;
+        var recordFrameOk = gdiRecordMode ? (s.ScreenGdi && s.UserInteractive) : wgcOk;
+        var mp4Ok = gdiRecordMode ? (recordFrameOk && s.Mp4EncoderOk) : wgcOk;
+        var gifOk = gdiRecordMode ? (recordFrameOk && s.Draw) : wgcOk;
+        var wsOk = s.WebSocketOk;
         var drawOk = s.Draw;
         var pngOk = s.Png;
         var jpegOk = s.Jpeg;
@@ -236,9 +248,9 @@ public static class DoctorProbes
             ["ocr"] = (ocrOk, ocrOk ? $"本机 OCR 引擎真实识别内存测试图成功（语言 {s.OcrLanguage}）" : $"OCR 引擎不可用或识别失败：{s.OcrError}", new[] { "probes.ocr" }),
             ["scroll"] = (screenOk && userInteractive, $"固定选区抓屏可用={screenOk}、交互桌面会话={userInteractive}；双模式 GUI 与自适应步长非交互共用同一抓屏底层", new[] { "probes.screenGdi", "probes.desktop" }),
             ["table-shot"] = (drawOk && pngOk, $"分带渲染底层为纯 GDI+（绘制={drawOk}、PNG 编码={pngOk}）；--input 纯文件输入不依赖剪贴板；--clipboard 当前剪贴板可读探测={clipOk}（{(string.IsNullOrEmpty(s.ClipDetail) ? s.ClipError : s.ClipDetail)}）", new[] { "probes.gdiPlusDraw", "probes.pngEncode", "probes.clipboard" }),
-            ["record"] = (wgcOk, $"ScreenRecorder 使用 Windows.Graphics.Capture，IsSupported() 实测={wgcOk}（未在 doctor 中录制完整视频）", new[] { "probes.wgc" }),
-            ["mp4"] = (wgcOk, $"MP4 画面源为 WGC（IsSupported={wgcOk}），编码用 Windows 内置 Media Foundation H.264；有声 MP4 另看 system-audio / microphone-audio", new[] { "probes.wgc" }),
-            ["gif"] = (wgcOk, $"GIF 帧源同为 ScreenRecorder/WGC（IsSupported={wgcOk}），编码用内置 GIF89a/LZW", new[] { "probes.wgc" }),
+            ["record"] = (recordFrameOk, gdiRecordMode ? $"ScreenRecorder 使用 GDI 定时抓帧兼容模式（非 WGC），GDI 抓屏可用={screenOk}、交互会话={userInteractive}（未在 doctor 中录制完整视频）" : $"ScreenRecorder 使用 Windows.Graphics.Capture，IsSupported() 实测={wgcOk}（未在 doctor 中录制完整视频）", new[] { gdiRecordMode ? "probes.screenGdi" : "probes.wgc" }),
+            ["mp4"] = (mp4Ok, gdiRecordMode ? $"MP4 画面源为 GDI 定时抓帧（兼容 Win7/8.1/早期 Win10），抓屏可用={screenOk}、H.264 编码器可用={s.Mp4EncoderOk}；有声 MP4 另看 system-audio / microphone-audio" : $"MP4 画面源为 WGC（IsSupported={wgcOk}），编码用 Windows 内置 Media Foundation H.264；有声 MP4 另看 system-audio / microphone-audio", new[] { gdiRecordMode ? "probes.screenGdi" : "probes.wgc" }),
+            ["gif"] = (gifOk, gdiRecordMode ? $"GIF 帧源为 GDI 定时抓帧（可用={recordFrameOk}），编码用内置纯托管 GIF89a/LZW（绘制={drawOk}）" : $"GIF 帧源同为 ScreenRecorder/WGC（IsSupported={wgcOk}），编码用内置 GIF89a/LZW", new[] { gdiRecordMode ? "probes.screenGdi" : "probes.wgc" }),
             ["clipboard"] = (clipOk, clipOk ? "Win32 OpenClipboard/CloseClipboard 开关探测成功（未读写剪贴板内容）" : $"剪贴板暂不可打开：{s.ClipError}", new[] { "probes.clipboard" }),
             ["gui-ocr"] = (ocrOk && drawOk, $"编辑器内嵌 OCR 依赖 OCR 引擎（可用={ocrOk}）与 GDI+ 显示（可用={drawOk}）", new[] { "probes.ocr", "probes.gdiPlusDraw" }),
             ["hotkeys"] = (userInteractive, $"桌面交互会话={userInteractive}；具体组合键是否被其他进程占用需在 RegisterHotKey 时确定", new[] { "probes.desktop" }),
@@ -251,7 +263,7 @@ public static class DoctorProbes
             ["standard-extraction"] = (ffmpegOk && ffprobeOk && ingestAsrOk, $"standard 萃取依赖 ffmpeg/ffprobe 与转写（{ingestAsrReason}）；OCR 异常在萃取中降级不阻断；doctor 不做完整萃取", new[] { "probes.ffmpeg", "probes.ffprobe", "probes.windowsSpeechAsr", "probes.ocr" }),
             ["deep-extraction"] = (ffmpegOk && ffprobeOk && ingestAsrOk, $"deep 萃取依赖 ffmpeg/ffprobe、转写（{ingestAsrReason}）及本地图像分析；doctor 不做完整萃取", new[] { "probes.ffmpeg", "probes.ffprobe", "probes.windowsSpeechAsr" }),
             ["windows-speech-asr"] = (asrLocalOk, s.AsrDetail, new[] { "probes.windowsSpeechAsr" }),
-            ["html5-playback"] = (browserOk && wgcOk && sysAudioOk && ffmpegOk, $"URL 播放源需要 Chrome/Edge（找到={browserOk}）+ WGC 窗口录制（{wgcOk}）+ 系统声音轨（{sysAudioOk}）+ ffmpeg 分段合并/抽音频（{ffmpegOk}）", new[] { "probes.browser", "probes.wgc", "probes.systemAudio", "probes.ffmpeg" }),
+            ["html5-playback"] = (browserOk && wgcOk && sysAudioOk && ffmpegOk && wsOk, $"URL 播放源需要 Chrome/Edge（找到={browserOk}）+ WGC 窗口录制（{wgcOk}）+ 系统声音轨（{sysAudioOk}）+ ffmpeg 分段合并/抽音频（{ffmpegOk}）+ .NET WebSocket 支持（{wsOk}，Win7 不支持）", new[] { "probes.browser", "probes.wgc", "probes.systemAudio", "probes.ffmpeg" }),
             ["long-record-30m"] = (wgcOk && sysAudioOk && historyOk, $"30 分钟分段录制底层依赖 WGC（{wgcOk}）、系统声 WASAPI（{sysAudioOk}）与本地存储可写（{historyOk}）；doctor 不真跑 30 分钟，时长实测依据见 README 历史记录", new[] { "probes.wgc", "probes.systemAudio", "probes.localStorage" }),
             ["local-api"] = (loopOk, $"本地回环 TCP 端口绑定/释放实测成功={loopOk}；serve 启动还需设置 SNAPFLOW_API_TOKEN 环境变量", new[] { "probes.loopback" }),
             ["knowledge-search"] = (historyOk, "纯本地文件检索，不依赖网络或外部进程；本地文件系统可读写探测=" + historyOk, new[] { "probes.localStorage" })
@@ -306,15 +318,19 @@ public static class DoctorProbes
     private static Dictionary<string, object?> ProbeWgc()
     {
         var sw = Stopwatch.StartNew();
+#if NETFRAMEWORK
+        return new Dictionary<string, object?> { ["ok"] = false, ["isSupported"] = false, ["reason"] = "net48 Legacy 不使用 WGC（Windows.Graphics.Capture 需 Win10 1809+），录屏帧源为 GDI 定时抓帧", ["ms"] = (int)sw.ElapsedMilliseconds };
+#else
         try
         {
-            var supported = global::Windows.Graphics.Capture.GraphicsCaptureSession.IsSupported();
+            var supported = OsVersionGate.SupportsWgc && global::Windows.Graphics.Capture.GraphicsCaptureSession.IsSupported();
             return new Dictionary<string, object?> { ["ok"] = supported, ["isSupported"] = supported, ["ms"] = (int)sw.ElapsedMilliseconds };
         }
         catch (Exception ex)
         {
             return new Dictionary<string, object?> { ["ok"] = false, ["error"] = ex.Message, ["ms"] = (int)sw.ElapsedMilliseconds };
         }
+#endif
     }
 
     private static Dictionary<string, object?> ProbeGdiDraw()
@@ -366,54 +382,7 @@ public static class DoctorProbes
         }
     }
 
-    private static async Task<Dictionary<string, object?>> ProbeOcrAsync()
-    {
-        var sw = Stopwatch.StartNew();
-        try
-        {
-            var langs = OcrEngine.AvailableRecognizerLanguages.Select(l => l.LanguageTag).OrderBy(x => x).ToArray();
-            var engine = OcrEngine.TryCreateFromLanguage(new Language("zh-Hans-CN")) ?? OcrEngine.TryCreateFromLanguage(new Language("en-US"));
-            if (engine is null)
-                return new Dictionary<string, object?> { ["ok"] = false, ["availableLanguages"] = langs, ["error"] = "未安装 zh-Hans-CN 或 en-US OCR 语言包", ["ms"] = (int)sw.ElapsedMilliseconds };
-
-            using var bmp = new Bitmap(240, 80, PixelFormat.Format32bppArgb);
-            using (var g = Graphics.FromImage(bmp))
-            {
-                g.Clear(Color.White);
-                using var font = new Font("Arial", 40f, FontStyle.Bold, GraphicsUnit.Pixel);
-                using var brush = new SolidBrush(Color.Black);
-                g.DrawString("123", font, brush, 20f, 14f);
-            }
-            using var png = new MemoryStream();
-            bmp.Save(png, ImageFormat.Png);
-            using var stream = new InMemoryRandomAccessStream();
-            using (var writer = new DataWriter(stream))
-            {
-                writer.WriteBytes(png.ToArray());
-                await writer.StoreAsync();
-                writer.DetachStream();
-            }
-            stream.Seek(0);
-            var decoder = await BitmapDecoder.CreateAsync(stream);
-            var software = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-            var result = await engine.RecognizeAsync(software);
-            var text = (result.Text ?? "").Trim();
-            return new Dictionary<string, object?>
-            {
-                ["ok"] = text.Length > 0,
-                ["engineLanguage"] = engine.RecognizerLanguage?.LanguageTag ?? "",
-                ["availableLanguages"] = langs,
-                ["maxImageDimension"] = OcrEngine.MaxImageDimension,
-                ["recognizedTextSample"] = text,
-                ["characters"] = text.Length,
-                ["ms"] = (int)sw.ElapsedMilliseconds
-            };
-        }
-        catch (Exception ex)
-        {
-            return new Dictionary<string, object?> { ["ok"] = false, ["error"] = ex.Message, ["ms"] = (int)sw.ElapsedMilliseconds };
-        }
-    }
+    private static Task<Dictionary<string, object?>> ProbeOcrAsync() => OcrService.ProbeEngineAsync();
 
     private static async Task<Dictionary<string, object?>> ProbeMediaToolsAsync()
     {
@@ -424,7 +393,7 @@ public static class DoctorProbes
                 return new Dictionary<string, object?> { ["ok"] = false, ["path"] = "", ["error"] = $"未在 SNAPFLOW_FFMPEG_DIR 或 PATH 找到 {label}", ["ms"] = 0 };
             try
             {
-                var r = await ExternalProcess.RunAsync(path, new[] { "-version" }, TimeSpan.FromSeconds(5), CancellationToken.None);
+                var r = await ExternalProcess.RunAsync(path!, new[] { "-version" }, TimeSpan.FromSeconds(5), CancellationToken.None);
                 var firstLine = r.StandardOutput.Split('\n').FirstOrDefault()?.Trim() ?? "";
                 return new Dictionary<string, object?> { ["ok"] = r.ExitCode == 0 && firstLine.Length > 0, ["path"] = path, ["versionFirstLine"] = firstLine, ["exitCode"] = r.ExitCode, ["ms"] = (int)sw.ElapsedMilliseconds };
             }
@@ -515,13 +484,21 @@ public static class DoctorProbes
     private static async Task<Dictionary<string, object?>> ProbeWindowsSpeechAsrAsync()
     {
         var sw = Stopwatch.StartNew();
+#if NETFRAMEWORK
+        const string script = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; $list=@([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | ForEach-Object { $_.Culture.Name }); $list -join '|'";
+#else
         const string script = "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Add-Type -AssemblyName System.Speech; $list=@([System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers() | ForEach-Object { $_.Culture.Name }); ConvertTo-Json -Compress -InputObject $list";
+#endif
         var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
         try
         {
             var r = await ExternalProcess.RunAsync("powershell.exe", new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded }, TimeSpan.FromSeconds(12), CancellationToken.None);
             var raw = r.StandardOutput.Trim();
             var installed = new List<string>();
+#if NETFRAMEWORK
+            if (!string.IsNullOrWhiteSpace(raw))
+                installed.AddRange(raw.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0));
+#else
             if (raw.StartsWith('[') || raw.StartsWith('"'))
             {
                 using var doc = JsonDocument.Parse(raw);
@@ -529,6 +506,7 @@ public static class DoctorProbes
                 if (arr.ValueKind == JsonValueKind.Array) foreach (var el in arr.EnumerateArray()) installed.Add(el.GetString() ?? "");
                 else if (arr.ValueKind == JsonValueKind.String) installed.Add(arr.GetString() ?? "");
             }
+#endif
             var zh = installed.Any(x => x.StartsWith("zh-CN", StringComparison.OrdinalIgnoreCase));
             var ok = r.ExitCode == 0 && zh;
             return new Dictionary<string, object?>
@@ -609,6 +587,22 @@ public static class DoctorProbes
         {
             try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
         }
+    }
+
+    private static bool ProbeMp4EncoderSupported()
+    {
+#if NETFRAMEWORK
+        try
+        {
+            var sys = Environment.SystemDirectory;
+            return File.Exists(Path.Combine(sys, "mfplat.dll")) &&
+                   File.Exists(Path.Combine(sys, "mfreadwrite.dll")) &&
+                   File.Exists(Path.Combine(sys, "mfh264enc.dll"));
+        }
+        catch { return false; }
+#else
+        return true;
+#endif
     }
 
     [DllImport("user32.dll", SetLastError = true)] private static extern bool OpenClipboard(IntPtr hWndNewOwner);

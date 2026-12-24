@@ -37,6 +37,6 @@ public static class RecordingTimelineStore
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temporary = path + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(timeline, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temporary, path, true);
+        Compat.MoveFile(temporary, path, true);
     }
 }
