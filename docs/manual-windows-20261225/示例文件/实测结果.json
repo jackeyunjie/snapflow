@@ -1,0 +1,80 @@
+{
+  "1_version": {
+    "cliVersion": "0.3.2-preview.3",
+    "appVersion": "0.3.2-preview.3",
+    "platform": "windows"
+  },
+  "2_doctor_summary": {
+    "cliVersion": "0.3.2-preview.3",
+    "availableCapabilitiesCount": 30,
+    "availableCapabilities": [
+      "fullscreen",
+      "window",
+      "area",
+      "text",
+      "arrow",
+      "png",
+      "jpeg",
+      "history",
+      "ocr",
+      "scroll",
+      "table-shot",
+      "record",
+      "mp4",
+      "gif",
+      "clipboard",
+      "gui-ocr",
+      "hotkeys",
+      "media-history",
+      "system-audio",
+      "microphone-audio",
+      "audio-mix",
+      "aac",
+      "video-ingest",
+      "standard-extraction",
+      "deep-extraction",
+      "windows-speech-asr",
+      "html5-playback",
+      "long-record-30m",
+      "local-api",
+      "knowledge-search"
+    ],
+    "mediaToolsAvailable": true
+  },
+  "3_table_shot_real": {
+    "dryRun": false,
+    "layout": "banded",
+    "bandWidth": 1160,
+    "rowCount": 3,
+    "columnCount": 7,
+    "source": "D:\\work\\snapflow\\Artifacts\\manual-review-20261225\\stage\\示例文件\\table-示例.md",
+    "outputs": [
+      {
+        "layout": "banded",
+        "bandCount": 2,
+        "path": "D:\\work\\snapflow\\Artifacts\\manual-review-20261225\\stage\\示例文件\\table-分带示例.png",
+        "pixelWidth": 2436,
+        "pixelHeight": 968,
+        "bytes": 106466,
+        "sha256": "5faba4fec1b66e2926a3c9fd8775ba2a30fe1a9483ed6cbcff562e78d5321bf9"
+      }
+    ]
+  },
+  "4_no_overwrite_guard_verified": {
+    "exitCode": 6,
+    "error": {
+      "code": "OUTPUT_EXISTS",
+      "message": "输出文件已存在：D:\\work\\snapflow\\Artifacts\\manual-review-20261225\\stage\\示例文件\\table-分带示例.png（如需替换请加 --overwrite）"
+    }
+  },
+  "5_record_dry_run": {
+    "dryRun": true,
+    "format": "mp4",
+    "outputPath": "C:\\Users\\55473\\AppData\\Local\\Temp\\snapflow-agent-demo-5_szo9e_\\demo-plan.mp4",
+    "duration": 5,
+    "durationMinutes": null,
+    "fps": 12,
+    "maxWidth": 960,
+    "audio": "system"
+  }
+}

@@ -1,0 +1,41 @@
+SnapFlow 使用说明书与关系图 — Windows 侧交付说明（2026-12-25）
+================================================================
+
+【最快打开】
+双击根目录的《SnapFlow-使用说明书与关系图-Windows版-单文件便携.html》，用浏览器直接看。
+三张关系图（Windows 专用重绘版，3000px 宽高清）已经内嵌进这一个 HTML 里，单独发这一个文件给同事也不会丢图。
+左侧有搜索框（试试输入「文字稿」「录屏」「快捷键」「transcribe」），代码块右上角有「复制」按钮。
+
+【为什么我没有直接用 Mac 发来的那份说明书当 Windows 版？】
+1. Mac 那份说明书写得很扎实，但里面的 Windows 部分是按 GitHub 公开 Release「0.3.1-preview.1」核对的——
+   而我们 Windows 笔记本上已经做好纯录屏版 0.3.2-preview.3（带「问题反馈」按钮）并上线了阿里云官网
+   https://snapflow.superalpha.com.cn/ 。直接用旧 0.3.1 口径会把我们已经改好的快捷键和录屏界面写回旧版。
+2. Mac 交接说明把「M4A / DeepSeek 文字稿卡片」列为 Mac 特有——其实在我们 Windows 纯录屏版 0.3.2-preview.3 里
+   已经真实实现（导出声音支持 M4A 和 MP3，文字稿用 DeepSeek，Key 存 DPAPI），不能按旧版写成没有。
+3. Mac ZIP 里的 3 张关系图画的也全是 Mac 快捷键（⌃⌥S 等）、Mac 界面（Quick Access/钉图）和 Mac 专属 CLI
+   （transcribe / edit / table-export）。所以我按 Windows 真实代码和实测重新画了 3 张图，并加了一张「双端能力对照图」。
+4. Mac 的 ops-示例.json（给 edit 命令用的）在 Windows 跑不了；Mac 提示词里的 record --mode window --window-id、
+   SIGINT、transcribe 也都不能在 Windows CLI 用。本包「示例文件」里换成了 Windows 真实可跑的 Python 示例。
+
+【目录文件清单】
+- SnapFlow-使用说明书与关系图-Windows版-单文件便携.html  … 双击即看的便携网页（内嵌 3 张图）
+- SnapFlow-使用说明书-Windows纯录屏版.md                … Markdown 版（复制进文档/知识库用这个）
+- 关系图1 / 关系图2 / 关系图3 .png                       … 3000px 宽高清 PNG，可直接发微信
+- 关系图-Windows纯录屏版-矢量网页源.html                 … 三张图的原生网页源（浏览器放大不糊，可随时改文字重出图）
+- 示例文件/给Agent的Windows调用提示词.md                 … 复制给 Windows 上的 AI Agent 专用提示词
+- 示例文件/windows-agent-示例.py                         … 本机真跑通过的 Python CLI 调用脚本（含防覆盖 6 验证）
+- 示例文件/table-示例.md 与 table-分带示例.png            … 示例输入与真实跑出来的分带图（无隐私测试表格）
+- 示例文件/实测结果.json                                 … 上述脚本在本机真跑后的真实 JSON 结果记录
+- Mac原版资料-供对照/                                    … 你发来的 Mac 原 HTML 与原 ZIP，原封不动留档备查（Mac 命令勿当 Windows 功能）
+
+【当前三端下载速查（阿里云官网国内直链）】
+官网：https://snapflow.superalpha.com.cn/
+- Windows 10/11 纯录屏版 0.3.2-preview.3：
+  https://snapflow.superalpha.com.cn/downloads/SnapFlow-Windows-0.3.2-preview.3-win-x64.zip
+  SHA256：134a96d56705f26d12a67b6c9bd242aacf45f8110e39da984649de581e5170d7
+- Win7 SP1 / 8.1 老电脑专版 0.3.2-legacy.1：
+  https://snapflow.superalpha.com.cn/downloads/SnapFlow-Windows-0.3.2-legacy.1-win7-win8-x64.zip
+  SHA256：982794fd91b169e6ef64ce128c5c7107b86e11e7aba5d0f2a2ce77001a62ad56
+- Mac 0.3.0-beta.8 DMG（Apple Silicon，macOS 14+）：
+  https://snapflow.superalpha.com.cn/downloads/SnapFlow-0.3.0-beta.8.dmg
+  SHA256：accee340b8993abe865c7f4f22cca2f9485a89b2454161cedf2d56a13eb3df95

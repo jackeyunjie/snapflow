@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>SnapFlow Windows 关系图（矢量网页源 · 浏览器可无限放大）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#dde4f0;font-family:"Microsoft YaHei","Microsoft YaHei UI",sans-serif;color:#1e293b}
+.poster{width:2000px;background:#f5f8ff;padding-bottom:34px;margin-bottom:40px;overflow:hidden}
+.hdr{background:linear-gradient(105deg,#0b1f3a 0%,#1d4ed8 58%,#4f46e5 100%);color:#fff;padding:38px 52px 32px}
+.hdr h1{margin:0 0 14px;font-size:46px;line-height:1.25;font-weight:800;letter-spacing:.5px}
+.hdr p{margin:0;font-size:23px;color:#dbeafe;line-height:1.45}
+.body{padding:28px 48px 0}
+.banner{background:#fffbeb;border:2px solid #f59e0b;border-radius:16px;padding:20px 28px;font-size:25px;line-height:1.5;color:#92400e;margin-bottom:28px;font-weight:600}
+.banner strong{color:#b45309}
+.sec-title{font-size:31px;font-weight:800;color:#1e3a8a;margin:26px 0 18px}
+.row{display:flex;gap:24px;align-items:stretch}
+.col{flex:1;min-width:0;background:#fff;border:1.5px solid #d7e0f2;border-left:8px solid #2563eb;border-radius:18px;padding:24px 26px;box-shadow:0 3px 10px rgba(15,23,42,.04)}
+.col.purple{border-left-color:#7c3aed;background:#fbfaff}
+.col.green{border-left-color:#16a34a;background:#f8fffb}
+.col.amber{border-left-color:#d97706;background:#fffdf7}
+.col.red{border-left-color:#dc2626;background:#fffafa}
+.col.slate{border-left-color:#475569}
+.col h2{margin:0 0 14px;font-size:28px;color:#1e40af;line-height:1.32;font-weight:800}
+.col.green h2{color:#15803d}
+.col.amber h2{color:#b45309}
+.col.red h2{color:#b91c1c}
+.col.purple h2{color:#6d28d9}
+.col.slate h2{color:#334155}
+.col ul{margin:0;padding-left:26px;font-size:22px;line-height:1.5;color:#334155}
+.col li{margin-bottom:8px}
+.col p{margin:0 0 10px;font-size:22px;line-height:1.48;color:#334155}
+code{font-family:Consolas,"Microsoft YaHei",monospace;background:#eef2ff;color:#1e3a8a;padding:2px 7px;border-radius:6px;font-size:20px;font-weight:600;word-break:break-word}
+.col p, .col li, table.cmp td{overflow-wrap:anywhere;word-break:break-word}
+.lbl{display:block;font-size:21px;font-weight:800;color:#1e3a8a;margin-top:10px;margin-bottom:5px}
+.kv{color:#dc2626;font-weight:700}
+.ok{color:#16a34a;font-weight:700}
+.warn{color:#b45309;font-weight:700}
+.foot{background:#0f172a;color:#e2e8f0;border-radius:20px;padding:26px 34px;margin-top:32px;font-size:22px;line-height:1.55}
+.foot .ft{color:#7dd3fc;font-size:27px;font-weight:800;margin-bottom:12px}
+.foot div.line{margin:6px 0}
+table.cmp{width:100%;border-collapse:collapse;background:#fff;border-radius:16px;overflow:hidden;font-size:22px;box-shadow:0 3px 10px rgba(15,23,42,.04)}
+table.cmp th{background:#1e3a8a;color:#fff;padding:16px 20px;text-align:left;font-size:23px}
+table.cmp td{border-bottom:1px solid #e2e8f0;border-right:1px solid #eef2f7;padding:14px 20px;vertical-align:top;line-height:1.45;color:#334155}
+table.cmp tr:nth-child(even) td{background:#f8fafc}
+table.cmp td.hd{font-weight:800;color:#0f172a;background:#eff6ff}
+.badge{display:inline-block;padding:2px 10px;border-radius:8px;font-size:19px;font-weight:700;margin-right:6px}
+.b-win{background:#dbeafe;color:#1d4ed8}
+.b-mac{background:#fef3c7;color:#92400e}
+.b-both{background:#dcfce7;color:#15803d}
+</style></head>
+<body>
+
+<div class="poster" id="poster1">
+  <div class="hdr">
+    <h1>SnapFlow（瞬图）Windows 纯录屏版 · 功能全景与使用流程图</h1>
+    <p>口径：Windows 0.3.2-preview.3 已安装实测版本（SHA256 134a96d5…e5170d7）｜阿里云官网 snapflow.superalpha.com.cn 当前推荐下载版 · 2026-12-25 逐条对照源码核对</p>
+  </div>
+  <div class="body">
+    <div class="banner">上手一句话：点主窗口红色「录制视频 MP4」（或按 Ctrl+Alt+R）→ 像飞书共享一样点卡片选屏幕或窗口 → 开录<span class="kv">不限分钟</span> → 点「■ 停止并保存」→ 保存卡片直接导出声音或文字稿。</div>
+
+    <div class="sec-title">一、三种使用入口（日常用前两种；AI / Agent 自动化用第三种）</div>
+    <div class="row">
+      <div class="col">
+        <h2>入口 1 · 主窗口卡片与按钮</h2>
+        <ul>
+          <li>顶部两大卡：蓝色「📷 截图 Ctrl+Alt+S」、红色「🎥 录制视频 MP4 Ctrl+Alt+R」。</li>
+          <li>第二排按钮：长截图、窗口截图、全屏截图、区域截图、GIF 动图、表格出图 Ctrl+Alt+T、整宽表图。</li>
+          <li>底部工具行：截图与录制历史、快捷键设置、语音转写设置、<strong>已有视频转文字稿</strong>、<strong>问题反馈</strong>。</li>
+        </ul>
+      </div>
+      <div class="col purple">
+        <h2>入口 2 · 全局快捷键（可在主窗口修改）</h2>
+        <ul>
+          <li><code>Ctrl+Alt+S</code> 区域截图：松手<strong>不自动执行</strong>，调好选框后点「完成截图」或按 Enter。</li>
+          <li><code>Ctrl+Alt+R</code> 空闲时打开「选择录制内容」面板；<span class="kv">录制中再按一次 = 停止并保存</span>（不会开第二个录制）。</li>
+          <li><code>Ctrl+Alt+T</code> 剪贴板表格一键出分带图（只读不改剪贴板）。</li>
+        </ul>
+      </div>
+      <div class="col green">
+        <h2>入口 3 · Agent JSON CLI</h2>
+        <ul>
+          <li>可执行文件：<code>SnapFlow.Windows.Cli.exe</code>（与 GUI 独立进程入口，自包含 .NET 8 与内置 ffmpeg）。</li>
+          <li>先跑 <code>doctor --json</code> 读 <code>availableCapabilities</code>，再按可用能力调用。</li>
+          <li>只写显式 <code>--output</code>，默认不覆盖、不写 GUI 历史、不碰剪贴板；<span class="warn">DeepSeek 文字稿只在 GUI，不在 CLI</span>。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="sec-title">二、五大核心功能流程（各自进入 → 清晰步骤 → 本机落盘或结果卡）</div>
+    <div class="row">
+      <div class="col">
+        <h2>① 区域/窗口/全屏截图</h2>
+        <ul>
+          <li>区域框选可拖 8 手柄缩放、拖框整体移动，旁显物理像素尺寸。</li>
+          <li>确认后自动存本机历史，并打开<strong>标注编辑器</strong>（截图后标注，非框选内联）。</li>
+          <li>编辑器支持：文字、箭头、撤销、PNG / JPEG 另存、「完成并复制」、复制文件、本机 WinRT OCR（识别结果可编辑复制）。</li>
+          <li>无 Mac 的钉图、.snapflow 工程或框选内联 8 工具。</li>
+        </ul>
+      </div>
+      <div class="col red">
+        <h2>② 纯录屏 MP4（本版主打）</h2>
+        <ul>
+          <li><strong>屏幕卡</strong>：录整个显示器（前台显示什么录什么）。</li>
+          <li><strong>窗口卡</strong>：只录选中窗口，被弹窗盖住也干净（主线 WGC 支持时）；<strong>别最小化</strong>，面板有智能推荐前台窗口与搜索。</li>
+          <li><strong>手动框选</strong>：拖框录局部（确认后才开录）。</li>
+          <li>声音四选一：系统声音(默认)/麦克风/系统+麦克风/静音；大小原始/1080p/720p。</li>
+          <li><span class="ok">无 2 分钟限制</span>，内部 300s 分段，停止后自动无损合并成单 MP4。</li>
+          <li>深色控制舱显示 HH:mm:ss、不抢焦点，带「停止并保存」「放弃（二次确认）」。</li>
+        </ul>
+      </div>
+      <div class="col amber">
+        <h2>③ 双模式长截图</h2>
+        <ul>
+          <li>框选一次进实时会话，「自动滚动 / 手动滚动」随时互切，自动模式支持暂停/继续。</li>
+          <li>手动跳变连续失败 15 次自动 Reanchor 重对齐参考帧，<strong>不丢已拼内容</strong>（Windows 自有实现，与 Mac 跳幅 bug 无关）。</li>
+          <li>真实上限：<strong>60 屏 / 120 秒</strong> / 高 32,768px / 5000 万像素。</li>
+          <li>点「✓ 完成」或按 Enter / Esc 均为结束保存；不想要请点「取消」。</li>
+          <li>选区避开固定顶栏、滚动条、浮层与动画。</li>
+        </ul>
+      </div>
+      <div class="col green">
+        <h2>④ 超宽表格分带图</h2>
+        <ul>
+          <li>复制表格后按 <code>Ctrl+Alt+T</code>（或点「表格出图」），稍等出结果卡。</li>
+          <li>每段重复第 1 列锚点，宽表免左右拉滑轨；「整宽表图」输出一整张。</li>
+          <li>支持 HTML 表格（跳过隐藏、对齐 colspan/rowspan）、Markdown、TSV、CSV；列数 2–100，超 5000 行截断。</li>
+          <li><strong>只读剪贴板、不改写原文</strong>；只有用户主动点结果卡「复制图片」才写剪贴板。</li>
+        </ul>
+      </div>
+      <div class="col purple">
+        <h2>⑤ 保存卡片与文字稿</h2>
+        <ul>
+          <li>视频存「此电脑 → 视频 (Videos) → SnapFlow」，可读文件名、重名加序号不覆盖。</li>
+          <li>卡片显示时长、分辨率、大小与音轨完整性（✓ 无丢帧或丢帧提示）。</li>
+          <li>按钮：▶ 播放视频、📋 复制视频文件、打开所在文件夹。</li>
+          <li><strong>🎵 导出声音</strong>：本地导出 <strong>M4A（默认快）或 MP3</strong>（内置 ffmpeg，零上传）。</li>
+          <li><strong>📝 导出文字稿</strong>：DeepSeek 官方 ASR 出纯文字 <code>.txt</code>（每次先弹费用确认，确认才上传音频）。</li>
+          <li>支持「重试未完成段」「取消转写」，完成后可打开/复制文字。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="sec-title">三、数据落盘位置、权限边界与当前已知限制（排障先看这里）</div>
+    <div class="row">
+      <div class="col slate">
+        <h2>文件与 Key 存放在哪里</h2>
+        <ul>
+          <li>新录 MP4 / GIF 与 <code>-文字稿.txt</code>：<code>%USERPROFILE%\Videos\SnapFlow</code>（文字稿在视频同目录，不覆盖旧文件）。</li>
+          <li>图片历史：<code>%LOCALAPPDATA%\SnapFlow\Captures</code>。</li>
+          <li>DeepSeek Key（DPAPI 账户加密）：<code>%LOCALAPPDATA%\SnapFlow\deepseek-asr.key</code>（不明文落盘、不进日志）。</li>
+          <li>快捷键配置：<code>%LOCALAPPDATA%\SnapFlow\settings.json</code>。</li>
+        </ul>
+      </div>
+      <div class="col">
+        <h2>权限、运行环境与系统边界</h2>
+        <ul>
+          <li>面向 Windows 10 19041+ x64 / 11，自包含 .NET 8 并自带 <code>tools\ffmpeg</code>（含 libmp3lame），无需另装。</li>
+          <li>未做商业代码签名：SmartScreen 蓝框点「更多信息 → 仍要运行」即可，无需关闭系统防护。</li>
+          <li>本机 OCR 依赖系统中文/英文 Windows OCR 语言包；图片不上传。</li>
+          <li>目标窗口以管理员身份运行时受 UIPI 限制（长截图自动滚动可能不动），可切手动滚动或同级权限运行。</li>
+        </ul>
+      </div>
+      <div class="col amber">
+        <h2>当前已知边界（不夸大宣传）</h2>
+        <ul>
+          <li>录制进行中暂不支持同时发起截图（会提示「当前正在录制中，请先停止并保存当前录屏」）——经决策非刚性需求暂不做。</li>
+          <li>窗口录制若目标被最小化会停画面（有守护恢复与提示，保持窗口开着最稳）。</li>
+          <li>无 Mac 的钉图、.snapflow、table-export、框选内联标注、edit CLI；无内建语音口令按钮。</li>
+          <li>真机验收覆盖单显示器 150% DPI；多显示器/混合 DPI 未充分回归。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="foot">
+      <div class="ft">SnapFlow Windows 三句产品边界（与源码一致）</div>
+      <div class="line">① 本地优先：截图、OCR、长图拼接、录屏与导出声音默认全部在本机完成，不上传服务器。</div>
+      <div class="line">② 联网门禁：仅当你主动点「导出文字稿」并在弹窗点确认后，非静音 16kHz WAV 音频段才会发到 DeepSeek 官方 api.deepseek.com（刊例价 ¥0.78/小时估算，以官网账单为准）。「问题反馈」不点复制绝不进剪贴板、绝不自动上传。</div>
+      <div class="line">③ 许可：专有 Source-Available 内测免费（非 OSI 开源，禁止商业二次打包售卖）；规划 ¥19/年 Pro 省心版尚未开售、不预售、不收定金。</div>
+    </div>
+  </div>
+</div>
+
+
+<div class="poster" id="poster2">
+  <div class="hdr">
+    <h1>SnapFlow Windows 架构与 Agent JSON CLI 调用边界图</h1>
+    <p>.NET 8 WinForms 原生实现 · GUI（SnapFlow.Windows.exe）与 CLI（SnapFlow.Windows.Cli.exe）独立入口 · CLI 全 JSON 契约（无 MCP 依赖）· 与 Mac Swift 版命令边界严格区分</p>
+  </div>
+  <div class="body">
+    <div class="sec-title">第一层 · 原生技术底座（GUI 与 CLI 按能力复用引擎）</div>
+    <div class="row">
+      <div class="col">
+        <h2>画面采集</h2>
+        <p><code>Windows.Graphics.Capture</code>（WGC）优先，不支持时回退 GDI。GUI 窗口模式只录目标窗口、遮挡不入画（GDI 兼容模式会在面板明示）。</p>
+      </div>
+      <div class="col green">
+        <h2>WASAPI 音频与混音</h2>
+        <p>系统声/麦克风采集 → 纯 FIFO 队列连续样本 PTS + 纯静音断流补帧 + 混音排空尾音 → AAC 48 kHz 双声道。</p>
+      </div>
+      <div class="col purple">
+        <h2>WinRT 本机 OCR</h2>
+        <p><code>Windows.Media.Ocr</code> 系统识别，离线免费不上传，依赖系统 OCR 语言包；无文字返回 <code>NO_TEXT</code>（退出码 7）。</p>
+      </div>
+      <div class="col amber">
+        <h2>表格解析与 GDI+</h2>
+        <p>纯 C# 解析 HTML/MD/TSV/CSV + 纯 GDI+ 2 倍绘制，不启动浏览器、不用 WebView2；剪贴板只读不改写。</p>
+      </div>
+      <div class="col red">
+        <h2>内置 ffmpeg 与 DeepSeek</h2>
+        <p>随包 <code>tools\ffmpeg</code> 导出 m4a/mp3、抽 16k WAV；<code>DeepSeekAsrClient</code> 100s 分段、并发 3、退避 2/5/10s、静音跳过。</p>
+      </div>
+    </div>
+
+    <div class="sec-title">第二层 · 两条调用通道（互不依赖；DeepSeek 文字稿属于 GUI 人工确认通道）</div>
+    <div class="row">
+      <div class="col slate">
+        <h2>通道 A · 人类用户 GUI</h2>
+        <ul>
+          <li>入口：主窗口、选择录制面板、区域框选工具条、深色控制舱、保存卡片、语音转写设置、问题反馈。</li>
+          <li>DeepSeek Key 通过 Windows DPAPI 加密保存在当前 Windows 账户下（<code>deepseek-asr.key</code>）。</li>
+          <li>每次「导出文字稿」必弹确认框：时长、段数、约 ¥0.78/小时费用估算与隐私说明；<strong>点确认才上传</strong>。</li>
+          <li>CLI 不提供免确认的后台 DeepSeek 文字稿接口。</li>
+        </ul>
+      </div>
+      <div class="col purple">
+        <h2>通道 B · Agent JSON CLI（<code>SnapFlow.Windows.Cli.exe</code>）</h2>
+        <ul>
+          <li>用 <strong>argv 参数数组</strong>启动进程（不要把命令拼成 shell 字符串），完整路径 + 显式 <code>--output</code> + 合理超时。</li>
+          <li>成功：stdout 单个 JSON <code>{"ok":true,"command":…,"result":{…}}</code>；失败：stderr 单个 JSON <code>{"ok":false,"error":{"code","message"}}</code>。</li>
+          <li>默认拒绝覆盖（退出码 6）；<code>--dry-run</code> 只验证参数不写文件；可用 <code>SNAPFLOW_HOME</code> 隔离应用数据目录。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="sec-title">第三层 · Windows CLI 真实支持的命令与契约（逐条对照 AgentCLI.cs 核对）</div>
+    <div class="row">
+      <div class="col">
+        <h2><code>doctor</code> 与 <code>windows list</code></h2>
+        <p><code>doctor --json</code>：真实跑只读/内存探针（约 1~1.6s），优先读 <code>result.availableCapabilities</code>；不可用原因在 <code>capabilityDetails.&lt;名&gt;.reason</code>。</p>
+        <p><code>windows list --json</code>：返回 <code>windowID / application / title / frame</code>（物理像素），供 <code>capture --mode window</code> 取窗口 ID。</p>
+      </div>
+      <div class="col">
+        <h2><code>capture</code> 截图</h2>
+        <p><code>--mode fullscreen|window|area</code>，<code>--output x.png</code>（或 jpg）。</p>
+        <p>窗口模式必传 <code>--window-id</code>；区域非交互加 <code>--non-interactive --rect x,y,w,h</code>；全屏可传 <code>--display N</code>（Screen.AllScreens 序号）。</p>
+      </div>
+      <div class="col red">
+        <h2><code>record</code> 定时录屏（注意边界）</h2>
+        <p><strong>只支持 <code>--rect x,y,w,h</code> 或 <code>--display N</code>（二选一）</strong>，不支持 <code>--mode window --window-id</code>！</p>
+        <p><code>--duration 1–120</code> 秒 或 <code>--duration-minutes 1–N</code>（默认上限 120 分钟，仅 MP4，互斥；上限受 <code>SNAPFLOW_MAX_RECORD_MINUTES</code> 约束）。</p>
+        <p><code>--audio none(默认)|system|microphone|mix</code>；固定时长自然完成退出（非 Mac 的 SIGINT 信号契约）。</p>
+      </div>
+      <div class="col green">
+        <h2><code>scroll</code> 长截图（Windows CLI 有）</h2>
+        <p><code>--rect x,y,w,h</code> 必填 + <code>--output long.png</code>。</p>
+        <p>非交互必须同时传 <code>--automatic --non-interactive</code>；交互模式弹双模式悬浮条由用户点按钮结束（CLI 路径键盘钩子关闭）。</p>
+        <p>上限同 GUI：60 屏 / 120 秒 / 32,768px。</p>
+      </div>
+      <div class="col amber">
+        <h2><code>table-shot</code> 表格分带</h2>
+        <p><code>--clipboard</code> 与 <code>--input &lt;md|tsv|csv&gt;</code> 二选一（<code>--input</code> 不支持 HTML 文件）。</p>
+        <p><code>--layout banded|full|both</code>（<code>both</code> 产出 <code>-banded.png</code> 与 <code>-full.png</code>）、<code>--band-width 560–2400</code>（默认 1160）。</p>
+        <p><code>rowCount</code> 为不含表头的数据行数。</p>
+      </div>
+    </div>
+    <div class="row" style="margin-top:24px">
+      <div class="col slate">
+        <h2>退出码表（Windows 专用，勿套 Mac）</h2>
+        <p><strong>0</strong> 成功｜<strong>2</strong> 参数/输入错误（<code>USAGE_ERROR</code> / <code>INVALID_INPUT</code>，含无表格/时长越界）｜<strong>3</strong> 未分类捕获异常兜底</p>
+        <p><strong>4</strong> 文件不存在（<code>NOT_FOUND</code>）｜<strong>5</strong> 渲染/录制/拼接失败（如 <code>OVERLAP_UNRELIABLE</code>）｜<strong>6</strong> 输出已存在（<code>OUTPUT_EXISTS</code>）｜<strong>7</strong> OCR 无文字（<code>NO_TEXT</code>）</p>
+        <p class="kv">永远先读 stderr JSON 的 error.code 与 error.message，不凭退出码数字猜原因。</p>
+      </div>
+      <div class="col amber">
+        <h2>扩展命令（历史能力，非本次 DeepSeek 链路）</h2>
+        <p><code>ingest</code>（本地视频/链接知识萃取）、<code>jobs</code>、<code>kb search</code>、<code>serve</code>（需 <code>SNAPFLOW_API_TOKEN</code>）在 CLI help 中存在。</p>
+        <p>它们走 ffmpeg + 本地 System.Speech（或环境变量配置的 OpenAI 兼容接口）与本地抽取器，<strong>不是</strong> GUI 里的 DeepSeek ASR 文字稿，且默认输出抽取式笔记、未在本次纯录屏版重跑全程验收。</p>
+      </div>
+      <div class="col red">
+        <h2>Windows 没有这些 Mac 命令 / 文件</h2>
+        <p>❌ <code>transcribe</code> 子命令与 <code>--confirm-cost</code>（转文字稿请用 GUI 保存卡片或「已有视频转文字稿」）。</p>
+        <p>❌ <code>edit</code> 子命令与 <code>--operations</code>（Mac 包里的 <code>ops-示例.json</code> 不能在 Windows 使用）。</p>
+        <p>❌ <code>table-export</code> 子命令（飞书公开表导出为 Mac 专属）。</p>
+        <p>❌ 不执行 <code>SIGINT</code> 优雅停契约，CLI 请按固定时长或分段参数运行。</p>
+      </div>
+    </div>
+
+    <div class="sec-title">第四层 · SnapFlow 刻意不做，由外部 Agent + 专门 Skill 编排（外圈工作流）</div>
+    <div class="row">
+      <div class="col green">
+        <h2>第 1 步 · 明确目标与素材</h2>
+        <p>Agent 与用户确认要截/录哪个窗口或区域（或已有 MP4 路径），先用 <code>doctor</code> 与 <code>windows list</code> 确认本机当前可用能力与窗口状态。</p>
+      </div>
+      <div class="col">
+        <h2>第 2 步 · 调 Windows 原子能力</h2>
+        <p>按契约调 <code>capture</code> / <code>record</code> / <code>scroll</code> / <code>table-shot</code> / <code>ocr</code>，核对返回的 <code>bytes / 尺寸 / sha256</code>；文字稿引导用户在 GUI 一键确认导出。</p>
+      </div>
+      <div class="col purple">
+        <h2>第 3 步 · 上层智能与入库</h2>
+        <p>拿到 <code>.txt</code> / OCR 文本 / 表格数据后，交给外部 Agent 写会议纪要、做摘要、按知识库规范写 Obsidian（加 frontmatter 与双链）。SnapFlow 本体不做 AI 摘要、不直接写库。</p>
+      </div>
+    </div>
+
+    <div class="foot">
+      <div class="ft">Agent 调用 Windows 版五条铁律</div>
+      <div class="line">① 先 doctor --json 看 availableCapabilities，不硬调本机此刻不可用的能力；windowID 会随窗口关闭失效，失败重取一次列表。</div>
+      <div class="line">② record 只用 --rect 或 --display 加固定时长（--duration 或 --duration-minutes），建议超时设为 duration + 60 秒；单窗口后台录走 GUI 选择面板，不在 CLI 伪造 --mode window。</div>
+      <div class="line">③ 输出已存在默认退出码 6，未经用户同意绝不加 --overwrite；关键命令先 --dry-run 验证参数。</div>
+      <div class="line">④ 涉及付费 DeepSeek 转写一律走 GUI 人工费用确认弹窗，Agent 不绕过确认自动上传音频。</div>
+      <div class="line">⑤ scroll 非交互只在用户确认的滚动区域内执行并设合理超时（建议 180 秒）；多显示器以本机 Screen.AllScreens 序号为准。</div>
+    </div>
+  </div>
+</div>
+
+
+<div class="poster" id="poster3">
+  <div class="hdr">
+    <h1>SnapFlow 双端能力对照 & 主流截图工具定位图</h1>
+    <p>Windows 列为 0.3.2-preview.3（2026-12-25 本机实测 + 官网当前包）｜Mac 列为公开 v0.3.0-beta.8 build 11（Mac 源码核对）｜外部竞品参数为 2026-12-22 调研快照</p>
+  </div>
+  <div class="body">
+    <div class="banner">为什么单独画这张对照图：双机并行迭代，<strong>两边快捷键、CLI 子命令与部分功能边界并不相同</strong>。别把 Mac 的快捷键和命令直接发给 Windows 用户！</div>
+
+    <div class="sec-title">一、SnapFlow Windows 0.3.2-preview.3 vs Mac 0.3.0-beta.8 真实对照（逐项按代码核对）</div>
+    <table class="cmp">
+      <tr><th style="width:17%">对比项</th><th style="width:29%">Windows 0.3.2-preview.3（当前官网版）</th><th style="width:29%">Mac 0.3.0-beta.8（公开 build 11）</th><th style="width:25%">一句话结论</th></tr>
+      <tr><td class="hd">安装包与系统</td><td>x64 自包含 .NET 8 + 内置 ffmpeg，150.4 MB；Win10 19041+</td><td>DMG 3.5 MB（3,655,335 B），仅 Apple Silicon + macOS 14+</td><td><span class="badge b-both">各装各的</span>DMG 不能装 Windows</td></tr>
+      <tr><td class="hd">默认快捷键</td><td><code>Ctrl+Alt+S</code> 区域 / <code>Ctrl+Alt+R</code> 录制面板（录制中再按停）/ <code>Ctrl+Alt+T</code> 表格</td><td><code>⌃⌥1/2/3</code> 截图（公开版仅数字键）、<code>⌃⌥R</code> 录制、<code>⌃⌥5</code> 表格</td><td><span class="badge b-both">体系不同</span>均可在设置中改</td></tr>
+      <tr><td class="hd">区域截图交互</td><td>松手不偷跑 → 选框微调 → 点完成 → <strong>进编辑器</strong>加文字/箭头/OCR</td><td>框选冻结层内联 8 工具 → 点蓝「✓ 完成」</td><td><span class="badge b-mac">Mac 特有</span>框选内联 8 工具</td></tr>
+      <tr><td class="hd">截图后如何发出去</td><td>编辑器点「完成并复制」后去微信 Ctrl+V</td><td>右下角 Quick Access 卡片：点「复制」⌘V 或直接拖图</td><td>两边点 ✓/完成后都<strong>不自动进剪贴板</strong></td></tr>
+      <tr><td class="hd">纯录屏面板与不限时</td><td>选屏幕 / 选窗口 / 手动框选；无分钟框，手动停；深色控制舱</td><td>同款飞书共享式面板；无分钟框，手动停；深色悬浮舱</td><td><span class="badge b-both">双端一致</span>均已去掉 1/2 分钟框</td></tr>
+      <tr><td class="hd">单窗口录制与最小化</td><td>GUI 支持单窗口遮挡录制；最小化有守护恢复但建议别最小化</td><td>GUI 支持单窗口遮挡（desktopIndependentWindow）；最小化停画面</td><td>被遮挡都干净，<strong>都别最小化</strong></td></tr>
+      <tr><td class="hd">CLI 按窗口后台录</td><td><strong>不支持</strong>（CLI record 仅 --rect 或 --display）</td><td><strong>支持</strong> <code>record --mode window --window-id</code> + SIGINT</td><td><span class="badge b-mac">仅 Mac CLI</span>Windows 单窗口录走 GUI</td></tr>
+      <tr><td class="hd">导出声音</td><td><strong>M4A 与 MP3 都支持</strong>（内置 ffmpeg，MP3 带 libmp3lame）</td><td>仅原生 <strong>M4A</strong>（AVFoundation，不出 MP3）</td><td><span class="badge b-win">Windows 更全</span>多一个 MP3 选项</td></tr>
+      <tr><td class="hd">DeepSeek 文字稿入口</td><td><strong>GUI 卡片按钮</strong> + 主窗口「已有视频转文字稿」；CLI 无 transcribe</td><td>GUI 卡片按钮 + 主窗口入口 + <strong>Mac CLI <code>transcribe</code></strong>（支持先 dryRun 预算）</td><td>Key 存放：Win DPAPI / Mac 钥匙串；都每次弹费用确认</td></tr>
+      <tr><td class="hd">文字稿实测状态</td><td>用户本机已真实跑通录音与文字转写（反馈「文字对」）</td><td>做了 Mock 11 组契约 + 401 验证；<strong>真实付费 Key 云端转写未在发布方机器实测</strong></td><td>首次正式用建议先转 1~2 分钟小段试效果</td></tr>
+      <tr><td class="hd">长截图上限与 bug</td><td>上限 60 屏/120 秒/32768px；手动跳变 Reanchor 已实测修复</td><td>上限同；手动大幅跳屏参考帧 bug 与 120s 补丁<strong>尚未上线</strong></td><td><span class="badge b-win">Windows 更稳</span>Mac 补丁勿写成已上线</td></tr>
+      <tr><td class="hd">Mac 独有工程能力</td><td><strong>没有</strong>：钉图、.snapflow、table-export、10 工具美化、edit JSON CLI</td><td><strong>全部具备</strong>（本机另有 build 12 字母快捷键 ⌃⌥S/F/W 未公开）</td><td><span class="badge b-mac">勿照搬宣传</span>Windows 只写自己实测能力</td></tr>
+      <tr><td class="hd">语音截图口令</td><td>无内建语音口令按钮</td><td>也无内建语音口令按钮（外部 Voice + Agent 可组合）</td><td>内建语音均为规划，未上线</td></tr>
+    </table>
+
+    <div class="sec-title">二、主流截图工具对比与定位（外部参数 2026-12-22 快照，随官网浮动）</div>
+    <table class="cmp">
+      <tr><th style="width:15%">工具</th><th style="width:27%">价格与分发（调研口径）</th><th style="width:28%">招牌强项</th><th style="width:30%">与 SnapFlow 相比的关键异同</th></tr>
+      <tr><td class="hd">SnapFlow（瞬图）</td><td>内测免费；专有 Source-Available（非 OSI 开源）；Win 未签名 / Mac 自签未公证</td><td>纯录屏不限时 + 单窗口遮挡录 + 导出声音/DeepSeek 文字稿；宽表分带；跨桌面截窗口；JSON CLI</td><td>包小、纯录屏直出文字稿链路轻；Mac 端有 .snapflow 图层与飞书真实表导出</td></tr>
+      <tr><td class="hd">CleanShot X</td><td>Basic $35 买断（续 $19/年）/ Pro 订阅 / Setapp</td><td>Quick Access 标杆、Smart blur 打码、Cloud 协作、Studio 变焦剪辑</td><td>商业打磨与云协作成熟度高很多；我们免费内测、更聚焦本机与文字稿</td></tr>
+      <tr><td class="hd">Rockshot（乔木）</td><td>免费 BSD-3 开源；Mac 已 Apple 公证</td><td>内建 AI 标注/翻译、头像密钥一键脱敏、OCR 表格直出 Excel、剪贴板历史</td><td>内建 AI 与公证领先；我们包体积极小（Mac DMG 约为其 1/25）</td></tr>
+      <tr><td class="hd">Snipaste</td><td>免费版 + Pro（Win/Mac/Linux）</td><td>贴图天花板（穿透/分组/像素级精度），无内建 OCR</td><td>贴图不如它；我们多 OCR、长截图、纯录屏与文字稿</td></tr>
+      <tr><td class="hd">PixPin / Shottr</td><td>PixPin 免费+部分 AI 会员；Shottr 个人免费/商业买断</td><td>PixPin 横竖长截图/翻译；Shottr 像素尺测量（无录屏）</td><td>测量与横长截图我们有差距；录屏转文字稿与表格分带更全</td></tr>
+      <tr><td class="hd">飞书 / 微信 / QQ 截图</td><td>随客户端免费</td><td>一键发进当前会话最顺手、OCR 拿字快</td><td>聊天内发送它们最快；我们跨桌面单窗口录制、不限时长与文字稿独立通用</td></tr>
+    </table>
+
+    <div class="foot">
+      <div class="ft">一句话选型建议</div>
+      <div class="line">要省心商业体验与云协作选 CleanShot X；要开源 + 内建 AI 选 Rockshot；要贴图选 Snipaste。</div>
+      <div class="line">想「像开会共享一样选窗口录会议，不限 2 分钟，会后顺手导出声音或文字稿；顺手截宽表免左右拉」——选 SnapFlow（Win10/11 选 0.3.2-preview.3，小内存 Win7/8.1 选老电脑专版 0.3.2-legacy.1，Apple Silicon Mac 选 0.3.0-beta.8）。</div>
+    </div>
+  </div>
+</div>
+
+</body></html>
