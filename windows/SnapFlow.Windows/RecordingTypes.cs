@@ -23,7 +23,9 @@ public sealed record RecordingOptions(
     bool ShowCursor,
     int DurationSeconds,
     RecordingAudioMode AudioMode,
-    long WindowId = 0);
+    long WindowId = 0,
+    int OutputWidth = 0,
+    int OutputHeight = 0);
 
 public sealed record RecordingDescriptor(
     string Path,
@@ -66,6 +68,10 @@ public static class RecordingOptionsValidator
         if (options.DurationSeconds is < 1 or > 86400) throw new RecordingException("INVALID_INPUT", "录制时长必须在 1 秒至 24 小时内。", 2);
         if (!Enum.IsDefined(typeof(RecordingAudioMode), options.AudioMode) || options.Format == RecordingFormat.Gif && options.AudioMode != RecordingAudioMode.None)
             throw new RecordingException("INVALID_INPUT", "GIF 只支持静音录制。", 2);
+        var autoSize = options.OutputWidth == 0 && options.OutputHeight == 0;
+        var presetSize = options.OutputWidth >= 160 && options.OutputWidth <= 3840 && options.OutputHeight >= 160 && options.OutputHeight <= 3840;
+        if (!autoSize && !presetSize)
+            throw new RecordingException("INVALID_INPUT", "输出尺寸超出支持范围（160–3840）。", 2);
         if (options.Region is Rectangle region)
         {
             CaptureService.ValidateDimensions(region.Width, region.Height);

@@ -48,9 +48,11 @@ public sealed class ScreenRecorder : IRecordingSession
         try
         {
             var frameSize = GdiCaptureSource.ResolveCaptureRect(recordingOptions).Size;
+            var mp4Width = recordingOptions.OutputWidth > 0 ? recordingOptions.OutputWidth : frameSize.Width;
+            var mp4Height = recordingOptions.OutputHeight > 0 ? recordingOptions.OutputHeight : frameSize.Height;
             sink = recordingOptions.Format switch
             {
-                RecordingFormat.Mp4 => new Mp4Sink(output!.TemporaryPath, frameSize.Width, frameSize.Height, recordingOptions.Fps, recordingOptions.AudioMode),
+                RecordingFormat.Mp4 => new Mp4Sink(output!.TemporaryPath, mp4Width, mp4Height, recordingOptions.Fps, recordingOptions.AudioMode),
                 RecordingFormat.Gif => new GifSink(output!.TemporaryPath, frameSize.Width, frameSize.Height, recordingOptions.Fps, recordingOptions.MaxWidth),
                 _ => throw new RecordingException("INVALID_INPUT", "不支持的录制格式。", 2)
             };
@@ -182,6 +184,7 @@ public sealed class ScreenRecorder : IRecordingSession
                 await microphoneSource.StopAsync();
                 microphoneSource = null;
             }
+            if (audioMixer is not null) audioMixer.Flush();
             if (audioQueue is not null)
             {
                 try { await audioQueue.CompleteAsync(); }

@@ -54,6 +54,8 @@ public sealed class WasapiAudioSource : IDisposable
             capture = WasapiNative.GetCaptureClient(client);
             WasapiNative.Start(client);
             started = true;
+            var loopStart = recordingClock();
+            long emittedFrames = 0;
             ready.TrySetResult();
             while (!token.IsCancellationRequested)
             {
@@ -65,10 +67,24 @@ public sealed class WasapiAudioSource : IDisposable
                     try
                     {
                         var audio = AudioPcmConverter.Convert(data, frames, (flags & WasapiNative.Silent) != 0, info, recordingClock());
+                        emittedFrames += audio.Samples.Length / 4;
                         SamplesReady?.Invoke(audio);
                     }
                     finally { WasapiNative.ReleaseBuffer(capture, frames); }
                     packet = WasapiNative.GetNextPacketSize(capture);
+                }
+
+                if (!token.IsCancellationRequested)
+                {
+                    var elapsedSec = (recordingClock() - loopStart).TotalSeconds;
+                    var expectedFrames = (long)(elapsedSec * 48000.0);
+                    var fill = AudioFrameQueue.ComputeSilenceFillFrames(expectedFrames, emittedFrames);
+                    if (fill > 0)
+                    {
+                        var silentPcm = new PcmAudioFrame(new byte[fill * 4], recordingClock(), TimeSpan.FromSeconds(fill / 48000.0), 48000, 2);
+                        emittedFrames += fill;
+                        SamplesReady?.Invoke(silentPcm);
+                    }
                 }
             }
         }

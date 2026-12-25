@@ -1,41 +1,45 @@
-# SnapFlow Windows 0.3.1-preview.1
+# SnapFlow Windows 0.3.2-preview.3（纯录屏版）
 
-> 当前版本 `0.3.1-preview.1`：含双模式长截图、`table-shot` 剪贴板表格分带图、`doctor` 动态能力自报（`availableCapabilities`）与拼接扫描提速。
+> 当前版本 `0.3.2-preview.3`：主打**不限时长纯录屏**——像飞书会议「共享」一样选屏幕或单个窗口录屏，录完可单独**导出声音**（M4A/MP3）或用自己的 DeepSeek Key **导出文字稿**（纯文字 `.txt`）；同时保留截图、双模式长截图、`Ctrl+Alt+T` 宽表分带图、`doctor` 动态能力自检 CLI，并新增主窗口「问题反馈」一键复制脱敏诊断信息。发布包已自带 `tools\ffmpeg`（含 `libmp3lame`），无需另装 .NET 或 ffmpeg。
 
-> [使用说明书与关系图](使用说明书与关系图.md)
+> **已停更 Windows 兼容分支（Legacy / .NET Framework 4.8）**：面向 Windows 7 SP1 / Windows 8.1 / 早期 Win10 的独立 `net48` 工程（线上已发布稳定轻量版为 `0.3.2-legacy.1`，OCR 用随包捆绑的 Tesseract，录屏帧源为 GDI 抓帧）见 `Legacy/README-Legacy.md`。本包是 Windows 10/11 主线版。
 
-> **已停更 Windows 兼容分支（Legacy / .NET Framework 4.8）**：面向 Windows 7 SP1 / Windows 8.1 / 早期 Win10 的独立 `net48` 工程（版本 `0.3.2-legacy.1`，OCR 改用随包捆绑的 Tesseract，录屏帧源改用 GDI 抓帧）见 [Legacy 说明](Legacy/README-Legacy.md)，本地构建脚本为 `build-legacy.ps1`。当前工作区中本主线工程也补充了 `IsCursorCaptureEnabled` 的 Win10 2004 版本判断与悬浮条 `WDA_EXCLUDEFROMCAPTURE` 版本门槛保护（线上已发布的 `0.3.1-preview.1` 安装包未变动）。
-
-> Windows 原生内测预览版。目标为 Windows 10 19041+ x64，使用 .NET 8 WinForms；截图、滚动拼接、录屏、GIF 和 OCR 均在本机处理，不上传。
-> 当前真机验收覆盖 Windows 11 23H2（内核 10.0.22631）、单显示器和 150% DPI。多显示器、更多硬件、代码签名和公开安装包仍待完成。
+> Windows 原生内测预览版。目标为 Windows 10 19041+ x64，使用 .NET 8 WinForms；截图、长截图拼接、录屏、导出声音和 OCR 均在本机处理。只有当你主动点击「导出文字稿」并在确认弹窗点确定后，音频切片才会上传到你配置的 DeepSeek 官方语音识别接口。
+> 本版真机验收环境为 Windows 11 23H2（内核 10.0.22631）、单显示器、150% DPI；多显示器、更多 DPI 组合仍在回归中。
 
 ## 功能
 
-- 全屏、窗口和区域截图；区域选区支持拖拽、边角调整、物理像素尺寸和 Esc 取消。
-- 多行文字、箭头、撤销、PNG/JPEG 导出。
-- 完成并复制图片、复制文件；带未保存标注时先保存新的历史副本，保留原图。
-- 编辑器本机 OCR：识别结果可编辑，可复制部分或全文。
-- 长截图（选区工具条「长截图」，内部枚举仍为 `Scroll`）：框选一次直接进入实时会话，「自动滚动 / 手动滚动」双模式悬浮条可随时互切，支持暂停/继续、一键完成与取消；完成后进图片历史并弹轻量结果卡。
-- 区域或当前屏幕录制 MP4/GIF；旧秒级命令兼容，MP4 支持分钟级分段，已实测 30 分钟。MP4 支持系统声音、麦克风、混音或静音，GUI 默认系统声音；GIF 无声。
-- 统一图片/MP4/GIF 历史；媒体可复制文件或打开所在目录。
-- GUI 与独立控制台 JSON CLI；默认拒绝覆盖，支持 dry-run。
-- 剪贴板表格一键出图：`table-shot` CLI、主窗口「剪贴板表格出分带图 / 剪贴板表格出整宽图」按钮、快捷键设置中的「剪贴板表格分带图」（默认 `Ctrl+Alt+T`）。只读剪贴板表格，不改写剪贴板原文。
-- 默认快捷键 `Ctrl+Alt+S` 区域截图、`Ctrl+Alt+R` 区域录屏、`Ctrl+Alt+T` 剪贴板表格分带图，可在主窗口“快捷键设置”中修改（三项两两不能相同）。
+- **录制视频 MP4（主入口）**：主窗口红色「录制视频 MP4」大卡片，或快捷键 `Ctrl+Alt+R`，打开「选择录制内容」面板（和飞书会议共享一样点卡片选）：
+  - 「屏幕」卡片：录整个显示器（上面显示什么录什么，适合录多窗口切换）。
+  - 「窗口」卡片（带窗口缩略图、支持右上角搜索窗口名、智能推荐当前前台窗口）：只录选中的单个窗口；主线 WGC 可用时其他弹窗盖住也不影响录制画面（**不要最小化该窗口**，最小化会停画面，程序有守护恢复但保持窗口开着最稳）。若系统不支持 WGC 自动回退 GDI 兼容模式，面板标题会明确提示「勿遮挡、移动或最小化窗口」。
+  - 也可点「手动框选区域」拖框录局部，或选 GIF 动图（无声）。
+- **不限时长，没有 2 分钟限制**：面板里没有分钟设置框，一直录到你手动点深色控制舱「■ 停止并保存」或**再按一次 `Ctrl+Alt+R`**。内部每 300 秒分段录制、结束后自动无损合并并清理临时分段目录（内部单段防失控上限 24 小时；会议录 1~2 小时正常使用）。点「放弃」（带二次确认）则不发布成品；直接 Alt+F4 关控制舱按「停止并保存」处理。
+- **声音四选一**：系统声音（默认）/ 麦克风 / 系统+麦克风 / 静音。MP4 音轨为 AAC 48 kHz 双声道；音频队列按样本序号连续排列并对纯静音断流补静音帧，保存卡片会显示「✓ 音轨完整无丢帧」或丢帧提示。
+- **深色实体录制控制舱**：显示录制目标与 `hh:mm:ss` 计时，不抢焦点，带 `■ 停止并保存` 与 `放弃` 按钮。
+- **录屏已保存卡片**（默认保存到 `此电脑 → 视频 (Videos) → SnapFlow`）：
+  - `▶ 播放视频`、`📋 复制视频文件`、`打开所在文件夹`。
+  - `🎵 导出声音`：把 MP4 音轨单独导出为 `.m4a`（默认，快且不重编码）或 `.mp3`（通用），本地用随包 ffmpeg 处理。
+  - `📝 导出文字稿`：用 **DeepSeek 官方语音识别**（固定端点 `https://api.deepseek.com/v1/tools/asr`）转成**纯文字 `.txt`**（保存在视频同一文件夹，文件名 `<视频名>-文字稿.txt`，已存在自动加 `-2` 不覆盖）。先把音频切成约 100 秒段、并发 3 上传，失败段自动退避重试，支持「重试未完成段」和「取消转写」；完成后可点「打开文字稿」「复制文字」。静音片段自动跳过不上传。
+  - **DeepSeek Key 管理**：首次点「导出文字稿」或主窗口「语音转写设置」粘贴你自己的 DeepSeek API Key，用 Windows DPAPI 加密存于本机 `%LOCALAPPDATA%\SnapFlow\deepseek-asr.key`（不明文落盘、不写日志）。每次转写都先弹窗列出音频时长、分段数、计费与隐私提示，**你亲手点确认才会上传音频**；不点确认绝不上传、不扣费。费用按你的 DeepSeek 账户标准收取。
+  - 主窗口「已有视频转文字稿」按钮：选一个**以前录好的 MP4**，直接打开同一个导出工具（导出声音或转文字稿），不用重新录。
+- **问题反馈（主窗口底部按钮）**：在本地生成纯文本预览（软件版本、Windows 版本与位数、物理内存总量/可用、主屏分辨率、内置 ffmpeg 状态、最近一次程序内报错摘要、你选填的一句话描述）；报错与描述里的 `sk-...`、`token`/`api_key`/`password`/`authorization` 自动替换成 `***`，报错最长保留 600 字。只有你亲手点「复制全部反馈信息」才放进剪贴板（去微信 `Ctrl+V` 发给作者），软件不上传任何信息，也不读取录音或文字稿内容。
+- 全屏、窗口和区域截图；文字、箭头、撤销、PNG/JPEG 导出；完成并复制图片、复制文件；编辑器本机 OCR（需系统中文/英文 OCR 语言包）。
+- 双模式长截图（`Ctrl+Alt+S` 后工具条选「长截图」或主窗口「长截图」按钮）：自动/手动滚动随时互切、暂停/继续；完成后进图片历史并弹结果卡。
+- 剪贴板表格一键出图：`table-shot` CLI、主窗口「表格出图 Ctrl+Alt+T」「整宽表图」按钮；只读剪贴板，不改写剪贴板原文。
+- 默认快捷键：`Ctrl+Alt+S` 区域截图（框选后点「完成截图」或按 Enter，松手不会自动开录/开截）、`Ctrl+Alt+R` 打开录制面板（录制中再按为停止并保存）、`Ctrl+Alt+T` 表格分带图；可在「快捷键设置」修改。
 
-## 快速使用
+## 快速使用（录腾讯会议 / 网课 / 访谈）
 
-1. 双击 `SnapFlow.Windows.exe`。
-2. 点击全屏/窗口截图，或按 `Ctrl+Alt+S` 打开统一选区。
-3. 在选区工具条选择“截图 / 长截图 / MP4 / GIF”；“当前屏幕”可选中整个显示器。MP4/GIF 拖拽框选后松开鼠标即开始录制。
-4. 截图后可直接标注、复制、提取文字或保存。
-5. 长截图在选区工具条点「长截图」后拖拽框选、点「开始长截图」确认（或按 Enter），只框选一次即进入会话，默认自动滚动。选区应覆盖滚动内容全宽与可视区全高（下沿贴近可视窗口底部），避开滚动条、固定浮层与动画。悬浮条上可随时切「手动滚动」后用鼠标滚轮逐屏推进，再点「✓ 完成」（或按 Enter/Esc）保存并弹出结果卡（复制图片 / 另存为 / 打开所在目录）；点「取消」丢弃不保存。
-6. MP4/GIF 录制前确认选区，录制中点击停止；取消不发布成品。录制完成页支持复制文件、另存为和打开所在目录。
+1. **启动**：完整解压 ZIP 整个文件夹，双击里面的 `SnapFlow.Windows.exe`（无需安装 .NET；SmartScreen 蓝色提示点「更多信息」→「仍要运行」，无需关闭系统防护）。
+2. **开录（3 步）**：点主窗口红色「录制视频 MP4」（或按 `Ctrl+Alt+R`）→ 在「屏幕」或「窗口」卡片里点选「腾讯会议」（声音默认「系统声音」，要用自己的话筒说话讲解就改成「系统+麦克风」）→ 点右下角「● 开始录制」。
+3. **停录与导出**：开完会点屏幕上的深色控制条「■ 停止并保存」（或按 `Ctrl+Alt+R`）→ 在「录屏已保存」卡片点 `▶ 播放视频` 回看，或点 `🎵 导出声音` 拿 `.m4a`/`.mp3`，或点 `📝 导出文字稿`（首次按提示粘贴你的 DeepSeek Key、看清费用确认框点确认）拿同名 `-文字稿.txt`。
 
 本机数据位置：
 
+- 新录的 MP4 / GIF 与导出的文字稿：`%USERPROFILE%\Videos\SnapFlow`（即资源管理器「此电脑 → 视频 → SnapFlow」，可用 `SNAPFLOW_HOME` 改变应用数据根目录）
 - 图片历史：`%LOCALAPPDATA%\SnapFlow\Captures`
-- MP4/GIF：`%LOCALAPPDATA%\SnapFlow\Recordings`
-- 快捷键：`%LOCALAPPDATA%\SnapFlow\settings.json`
+- 快捷键设置：`%LOCALAPPDATA%\SnapFlow\settings.json`
+- DeepSeek Key（DPAPI 加密）：`%LOCALAPPDATA%\SnapFlow\deepseek-asr.key`
 - CLI 截图和录制只写显式 `--output`，不额外写 GUI 历史。
 
 ## 长截图（双模式）与边界
@@ -78,7 +82,7 @@
 ### GUI 入口、快捷键与剪贴板纪律
 
 - 主窗口工具栏新增两个按钮：「剪贴板表格出分带图」（`banded`）与「剪贴板表格出整宽图」（`full`）。
-- 快捷键设置新增第 3 项「剪贴板表格分带图」，默认 **`Ctrl+Alt+T`**（避开 `Ctrl+Alt+S` 区域截图与 `Ctrl+Alt+R` 区域录屏，三项两两不能相同），可在「快捷键设置」中修改并持久化到 `%LOCALAPPDATA%\SnapFlow\settings.json`。旧版只有两项快捷键的 `settings.json` 会自动补齐 `TableModifiers=Ctrl+Alt`、`TableKey=T`，不丢用户原有自定义键。这里默认 `Ctrl+Alt+T` 与 Mac 的 `Ctrl+Option+5` 不同，是有意沿用 Windows 现有自定义快捷键体系。
+- 快捷键设置新增第 3 项「剪贴板表格分带图」，默认 **`Ctrl+Alt+T`**（避开 `Ctrl+Alt+S` 区域截图与 `Ctrl+Alt+R` 录制视频，三项两两不能相同），可在「快捷键设置」中修改并持久化到 `%LOCALAPPDATA%\SnapFlow\settings.json`。旧版只有两项快捷键的 `settings.json` 会自动补齐 `TableModifiers=Ctrl+Alt`、`TableKey=T`，不丢用户原有自定义键。这里默认 `Ctrl+Alt+T` 与 Mac 的 `Ctrl+Option+5` 不同，是有意沿用 Windows 现有自定义快捷键体系。
 - **剪贴板纪律（重要）**：表格读取只读剪贴板（优先 Win32 读取原始 `HTML Format` 字节按 UTF-8 严格解码、失败回退 ANSI 代码页，其次回退读 `UnicodeText`；在 STA 线程完成，CLI 亦显式切 STA 线程取快照），**绝不改写剪贴板**。生成后原表格文字仍能继续粘贴到别处。
 - 与剪贴板图片的一致行为约定（本机 Windows 版原先没有「打开剪贴板图片」工具栏入口，现选定的统一行为如下）：表格按钮与 `Ctrl+Alt+T` 只处理表格内容；当剪贴板无表格但含图片时，弹出明确提示「剪贴板里当前是图片而非表格……未改动剪贴板」，不抢占、不修改图片剪贴板，也不自动把图片转成其他处理。
 - GUI 生成成功后把成品 PNG 保存进本机图片历史（`%LOCALAPPDATA%\SnapFlow\Captures`，可用 `SNAPFLOW_HOME` 隔离），并弹出轻量 `TableResultForm` 结果卡（显示布局、像素尺寸、保存路径，提供「复制图片」「另存为」「打开所在目录」「关闭」）。只有用户主动点击结果卡上的「复制图片」才会把图片写入剪贴板。
@@ -150,13 +154,13 @@ SnapFlow.Windows.Cli.exe table-shot --input .\table.md --layout both --output .\
 
 ## 录制边界
 
-- `Windows.Graphics.Capture` 采集，Media Foundation H.264 输出 MP4；GIF 使用应用内 GIF89a/LZW 编码。
+- 主线默认 `Windows.Graphics.Capture`（WGC）采集，Media Foundation H.264 输出 MP4；不支持 WGC 的系统版本回退 GDI 帧源并在选择面板标注兼容模式。GIF 使用应用内 GIF89a/LZW 编码（无声）。
+- GUI 录制不设分钟限制，由用户手动停止（内部按 300 秒分段录制后合并为单个 MP4）；**CLI 自动化录制为固定时长**：`--duration 1–120` 秒或 `--duration-minutes 1–N` 分钟（`N` 默认 120，可用 `SNAPFLOW_MAX_RECORD_MINUTES` 调整，范围 1–1440），二者互斥。
 - 默认 12 fps，可选 1–30 fps；GIF 默认最大宽度 960，可选 160–1920。
-- WGC 按画面变化提供帧，静态屏幕的帧数可能明显少于“秒数 × fps”；描述文件和验收以实际帧数为准。
-- GIF 使用 4 帧有界后台队列，拥塞时丢弃待编码旧帧并计入 `droppedFrames`。
-- 取消不发布成品；输出先写临时文件，再原子发布。
-- MP4 音频使用 WASAPI 采集与 AAC 48 kHz 双声道编码；CLI 默认 `--audio none`，可选 system、microphone、mix。
-- 不包含摄像头、鼠标点击特效、录后剪辑或超过 120 秒的录制。
+- WGC 按画面变化提供帧，静态屏幕的帧数可能明显少于“秒数 × fps”；描述文件和验收以实际帧数为准。录整个屏幕（前台）时若系统持续无画面变化，播放器仍按时间轴正常播放。
+- 取消/放弃不发布成品；输出先写临时文件，再原子发布。
+- MP4 音频使用 WASAPI 采集与 AAC 48 kHz 双声道编码；CLI 默认 `--audio none`，可选 `system`、`microphone`、`mix`。
+- 不包含摄像头画中画、鼠标点击特效、录后剪辑或 AI 摘要生成（导出文字稿只产出纯文字 `.txt`；如需 AI 整理摘要，可把 `.txt` 发给你自己的 AI 助手处理）。
 
 ## 构建
 
@@ -165,8 +169,10 @@ SnapFlow.Windows.Cli.exe table-shot --input .\table.md --layout both --output .\
 ```powershell
 dotnet build .\SnapFlow.Windows.csproj
 dotnet build .\SnapFlow.Windows.Cli.csproj
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -FfmpegDir "D:\path\to\ffmpeg\bin"
 ```
+
+`build.ps1` 会把可正常运行且带 `libmp3lame` 的 `ffmpeg.exe`、`ffprobe.exe` 连同许可证复制进 `artifacts\win-x64\tools\ffmpeg\`（找不到时默认报错阻止打包，避免发出导出声音/转写不可用的包），并把本 `README.md` 复制为包内 `先读我.txt`。
 
 发布输出为 `artifacts\win-x64\`。使用时复制整个目录，而不只是 exe。发布为 win-x64 自包含，不要求目标机器另装 .NET Runtime；不创建安装器，也不签名。
 
@@ -189,7 +195,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 - 坐标为物理像素、顶部原点；`--display` 是 `Screen.AllScreens` 序号。
 - `scroll --non-interactive` 必须同时传 `--automatic`；不传非交互时打开双模式悬浮条（该 CLI 路径键盘钩子关闭，点击按钮结束）。
-- `record` 必须传 `--duration 1–120`；`--rect` 与 `--display` 二选一。
+- `record` 用 `--duration 1–120`（秒）或 `--duration-minutes 1–N`（分钟，默认 `N=120`，受 `SNAPFLOW_MAX_RECORD_MINUTES` 约束）指定时长，二者只能传一个；`--rect` 与 `--display` 二选一。
 - `--hide-cursor` 可在录制时隐藏系统鼠标。
 - 输出扩展名必须与格式一致；`--overwrite` 才允许替换已有文件。
 - `--dry-run` 只验证参数，不截图、不滚动、不录制、不写输出。
@@ -324,7 +330,7 @@ SnapFlow.Windows.Cli.exe jobs cancel <job-id> --json
 
 ### FFmpeg 与识别提供方
 
-首版 FFmpeg/ffprobe 是外部工具，需放入 PATH 或设置 `SNAPFLOW_FFMPEG_DIR`。缺失返回 `MEDIA_TOOL_UNAVAILABLE`。
+主线发布包已自带 FFmpeg/ffprobe（位于软件目录 `tools\ffmpeg\`，含 `libmp3lame` 可用于导出 MP3）。查找顺序：软件目录 `tools\ffmpeg` → 环境变量 `SNAPFLOW_FFMPEG_DIR` → 系统 PATH；都找不到时相关命令返回 `MEDIA_TOOL_UNAVAILABLE`（`doctor --json` 中 `mediaTools.available` 为 false 并写明原因）。
 
 默认使用本机 zh-CN System.Speech 识别器与本地证据整理器，不发送媒体到云端。该基线输出为抽取式笔记，文字和时间轴必须复核，不能等同于高准确率 Whisper 或语义大模型总结。
 

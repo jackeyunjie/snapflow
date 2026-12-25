@@ -9,7 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>SnapFlow.Windows.Cli</AssemblyName>
     <RootNamespace>SnapFlow.Windows</RootNamespace>
-    <Version>0.3.1-preview.1</Version>
+    <Version>0.3.2-preview.3</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
@@ -57,6 +57,8 @@
     <Compile Include="MediaHistory.cs" Link="MediaHistory.cs" />
     <Compile Include="MediaOutput.cs" Link="MediaOutput.cs" />
     <Compile Include="Mp4Sink.cs" Link="Mp4Sink.cs" />
+    <Compile Include="VideoFrameMath.cs" Link="VideoFrameMath.cs" />
+    <Compile Include="RecordingUxPlanner.cs" Link="RecordingUxPlanner.cs" />
     <Compile Include="RecordingTypes.cs" Link="RecordingTypes.cs" />
     <Compile Include="ScreenRecorder.cs" Link="ScreenRecorder.cs" />
     <Compile Include="WindowsGraphicsCaptureSource.cs" Link="WindowsGraphicsCaptureSource.cs" />

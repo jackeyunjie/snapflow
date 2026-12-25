@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace SnapFlow.Windows;
 
 internal static class Program
@@ -23,41 +25,149 @@ public sealed class MainForm : Form
     private readonly HotkeyService hotkeys = new();
     private IRecordingSession? activeRecorder;
     private RecordingControlForm? recordingControl;
+    private long activeRecordingHwnd;
+    private System.Windows.Forms.Timer? windowGuardTimer;
+    private bool windowCloseHandled;
+    private bool minimizeNoticeShown;
+    private string lastErrorText = "";
 
     public MainForm()
     {
-        Text = "SnapFlow Windows";
-        MinimumSize = new Size(680, 420);
-        Size = new Size(820, 540);
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(10), WrapContents = true };
-        toolbar.Controls.Add(Button("全屏截图", async (_, _) => await CaptureImage(() => capture.CaptureFullscreen())));
-        toolbar.Controls.Add(Button("窗口截图", CaptureWindow));
-        toolbar.Controls.Add(Button("区域截图", CaptureArea));
-        toolbar.Controls.Add(Button("长截图", (_, _) => StartAreaCapture(CaptureMode.Scroll)));
-        toolbar.Controls.Add(Button("剪贴板表格出分带图", async (_, _) => await RunTableShot(false)));
-        toolbar.Controls.Add(Button("剪贴板表格出整宽图", async (_, _) => await RunTableShot(true)));
-        toolbar.Controls.Add(Button("截图历史", OpenHistory));
-        toolbar.Controls.Add(Button("快捷键设置", OpenHotkeySettings));
-        var explanation = new Label
+        Text = "SnapFlow 截图与录屏";
+        MinimumSize = new Size(680, 440);
+        Size = new Size(840, 560);
+        BackColor = Color.White;
+        Font = new Font("Microsoft YaHei UI", 9.5f);
+        AutoScroll = true;
+
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(20), BackColor = Color.White };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 158));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 58));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var cards = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        cards.Controls.Add(CreateMainCard("📷 截图", "Ctrl + Alt + S", "区域框选 / 窗口 / 全屏\n框完点「完成截图」", Color.FromArgb(0xF0, 0xF5, 0xFF), Color.FromArgb(0x33, 0x70, 0xFF), (_, _) => StartAreaCapture(CaptureMode.Screenshot)), 0, 0);
+        cards.Controls.Add(CreateMainCard("🎥 录制视频 MP4", "Ctrl + Alt + R", "不限时长，手动停止\n可单窗口后台录，弹窗不干扰", Color.FromArgb(0xFF, 0xF2, 0xF0), Color.FromArgb(0xF5, 0x4A, 0x45), async (_, _) => await StartVideoPickerAsync()), 1, 0);
+
+        var row2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0), Padding = new Padding(0) };
+        row2.Controls.Add(Button("长截图", (_, _) => StartAreaCapture(CaptureMode.Scroll)));
+        row2.Controls.Add(Button("窗口截图", CaptureWindow));
+        row2.Controls.Add(Button("全屏截图", async (_, _) => await CaptureImage(() => capture.CaptureFullscreen())));
+        row2.Controls.Add(Button("区域截图", CaptureArea));
+        row2.Controls.Add(Button("GIF 动图", (_, _) => StartAreaCapture(CaptureMode.Gif)));
+        row2.Controls.Add(Button("表格出图 Ctrl+Alt+T", async (_, _) => await RunTableShot(false)));
+        row2.Controls.Add(Button("整宽表图", async (_, _) => await RunTableShot(true)));
+
+        var folderCard = new Panel { Dock = DockStyle.Fill, BackColor = Color.FromArgb(0xF7, 0xF8, 0xFA), Margin = new Padding(0, 4, 0, 4) };
+        var lblFolder = new Label { Text = "📁 录制视频保存位置：此电脑 → 视频 (Videos) → SnapFlow", Location = new Point(14, 18), AutoSize = true, Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold) };
+        var btnOpenFolder = new Button { Text = "打开文件夹", FlatStyle = FlatStyle.Flat, Size = new Size(104, 32), BackColor = Color.White, Location = new Point(430, 14), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+        btnOpenFolder.Click += (_, _) =>
+        {
+            try { var d = RecordingUxPlanner.DefaultDirectory(); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{d}\"") { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, "打开文件夹", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        };
+        folderCard.Resize += (_, _) => btnOpenFolder.Location = new Point(Math.Max(220, folderCard.Width - 120), 14);
+        btnOpenFolder.Location = new Point(Math.Max(220, folderCard.Width - 120), 14);
+        folderCard.Controls.Add(lblFolder);
+        folderCard.Controls.Add(btnOpenFolder);
+
+        var row4 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Margin = new Padding(0) };
+        row4.Controls.Add(Button("截图与录制历史", OpenHistory));
+        row4.Controls.Add(Button("快捷键设置", OpenHotkeySettings));
+        row4.Controls.Add(Button("语音转写设置", (_, _) => OpenAsrSettings()));
+        row4.Controls.Add(Button("已有视频转文字稿", async (_, _) => await OpenExistingVideoToolAsync()));
+        row4.Controls.Add(Button("问题反馈", (_, _) => OpenFeedbackDialog()));
+
+        var tip = new Label
         {
             Dock = DockStyle.Fill,
-            Padding = new Padding(24),
-            Font = new Font("Microsoft YaHei UI", 13),
-            Text = "全屏、窗口和区域截图，支持文字、箭头、复制、PNG / JPEG 和本机 OCR。\n\n长截图支持自动滚动与手动滚轮双模式实时切换；剪贴板表格一键出分带图 / 整宽图（默认快捷键 Ctrl+Alt+T）；区域或全屏可录制 MP4 / GIF。\n\n全部保存在本机历史，不上传。"
+            Font = new Font("Microsoft YaHei UI", 9.5f),
+            ForeColor = Color.FromArgb(0x1F, 0x23, 0x29),
+            Padding = new Padding(14, 12, 14, 10),
+            BackColor = Color.FromArgb(0xEE, 0xF5, 0xFF),
+            Text = "录腾讯会议只要 3 步：点红色「录制视频 MP4」→ 点选「腾讯会议」卡片点「开始录制」→ 开完点「停止并保存」。\n没有 2 分钟限制；想直接拖框录局部可在选择面板点「手动框选区域」或按 Ctrl+Alt+S 后切「录屏」。\n录完可在保存卡片单独「导出声音」，或用你自己的 DeepSeek Key 点「导出文字稿」（点确认才上传音频）。"
         };
-        Controls.Add(explanation);
-        Controls.Add(toolbar);
-        hotkeys.CaptureRequested += (_, eventArgs) => StartAreaCapture(eventArgs.Mode);
+
+        root.Controls.Add(cards, 0, 0);
+        root.Controls.Add(row2, 0, 1);
+        root.Controls.Add(folderCard, 0, 2);
+        root.Controls.Add(row4, 0, 3);
+        root.Controls.Add(tip, 0, 4);
+        Controls.Add(root);
+
+        hotkeys.CaptureRequested += (_, eventArgs) => _ = OnCaptureHotkeyAsync(eventArgs.Mode);
         hotkeys.TableShotRequested += async (_, _) => await RunTableShot(false);
         try { hotkeys.Start(this); }
-        catch (Exception error) { MessageBox.Show(this, error.Message, "快捷键不可用", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception error) { lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message); MessageBox.Show(this, error.Message, "快捷键不可用", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+    }
+
+    private static Panel CreateMainCard(string title, string hotkey, string desc, Color bg, Color accent, EventHandler onClick)
+    {
+        var card = new Panel { Dock = DockStyle.Fill, BackColor = bg, Margin = new Padding(0, 4, 10, 6), Cursor = Cursors.Hand };
+        var bar = new Panel { Dock = DockStyle.Left, Width = 5, BackColor = accent };
+        var lblTitle = new Label { Text = title, Font = new Font("Microsoft YaHei UI", 16f, FontStyle.Bold), ForeColor = accent, Location = new Point(20, 16), AutoSize = true, BackColor = Color.Transparent };
+        var lblKey = new Label { Text = "快捷键 " + hotkey, Font = new Font("Consolas", 9.5f, FontStyle.Bold), ForeColor = Color.White, BackColor = accent, Location = new Point(20, 60), AutoSize = true, Padding = new Padding(8, 4, 8, 4), TextAlign = ContentAlignment.MiddleCenter };
+        var lblDesc = new Label { Text = desc, Font = new Font("Microsoft YaHei UI", 9f), ForeColor = Color.FromArgb(0x3B, 0x41, 0x49), Location = new Point(20, 98), Size = new Size(330, 48), BackColor = Color.Transparent };
+        card.Paint += (_, e) => { using var p = new Pen(accent, 2); e.Graphics.DrawRectangle(p, 1, 1, card.Width - 2, card.Height - 2); };
+        card.Controls.AddRange(new Control[] { lblTitle, lblKey, lblDesc, bar });
+        card.Click += onClick; lblTitle.Click += onClick; lblKey.Click += onClick; lblDesc.Click += onClick;
+        return card;
     }
 
     private static Button Button(string title, EventHandler handler)
     {
-        var button = new Button { Text = title, AutoSize = true, Margin = new Padding(5), Padding = new Padding(6) };
+        var button = new Button { Text = title, AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(0xF5, 0xF6, 0xF8), Margin = new Padding(0, 4, 8, 4), Padding = new Padding(8, 6, 8, 6) };
         button.Click += handler;
         return button;
+    }
+
+    private void OpenAsrSettings()
+    {
+        using var f = new DeepSeekAsrSettingsForm();
+        f.ShowDialog(this);
+    }
+
+    private void OpenFeedbackDialog()
+    {
+        using var f = new FeedbackForm(Application.ProductVersion, lastErrorText);
+        f.ShowDialog(this);
+    }
+
+    private async Task OpenExistingVideoToolAsync()
+    {
+        string? selectedPath = null;
+        using (var dlg = new OpenFileDialog
+        {
+            Title = "选择要导出声音或转文字稿的视频",
+            InitialDirectory = RecordingUxPlanner.DefaultDirectory(),
+            Filter = "MP4 视频 (*.mp4)|*.mp4|所有文件 (*.*)|*.*"
+        })
+        {
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            selectedPath = dlg.FileName;
+        }
+        if (string.IsNullOrWhiteSpace(selectedPath) || !File.Exists(selectedPath)) return;
+        try
+        {
+            var ffmpeg = new FfmpegMediaService();
+            MediaManifest? media = null;
+            try { media = await ffmpeg.ProbeAsync(selectedPath, CancellationToken.None); } catch { }
+            var fi = new FileInfo(selectedPath);
+            var desc = new RecordingDescriptor(
+                fi.FullName, Path.GetExtension(fi.Name).TrimStart('.').ToLowerInvariant(), fi.Length,
+                Math.Max(1, media?.Width ?? 0), Math.Max(1, media?.Height ?? 0),
+                media?.DurationSeconds ?? 0, 0, 0, "", "system", media?.HasAudio ?? true, 0, 0);
+            var f = new RecordingCompletionForm(desc) { VideoToolMode = true };
+            f.Show(this);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "打开视频工具", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
     }
 
     private async void CaptureWindow(object? sender, EventArgs e)
@@ -70,25 +180,51 @@ public sealed class MainForm : Form
 
     private void CaptureArea(object? sender, EventArgs e) => StartAreaCapture(CaptureMode.Screenshot);
 
-    private async void StartAreaCapture(CaptureMode initialMode)
+    private async Task OnCaptureHotkeyAsync(CaptureMode mode)
     {
+        if (mode == CaptureMode.Mp4)
+        {
+            if (activeRecorder is not null && activeRecorder.State is RecordingState.Preparing or RecordingState.Recording)
+            {
+                if (recordingControl is not null) await recordingControl.Finish(false);
+                else await activeRecorder.StopAsync();
+                return;
+            }
+            await StartVideoPickerAsync();
+            return;
+        }
+        StartAreaCapture(mode);
+    }
+
+    private void StartAreaCapture(CaptureMode initialMode)
+    {
+        _ = StartAreaCaptureAsync(initialMode);
+    }
+
+    private async Task StartAreaCaptureAsync(CaptureMode initialMode)
+    {
+        if (activeRecorder is not null && activeRecorder.State is RecordingState.Preparing or RecordingState.Recording)
+        {
+            MessageBox.Show(this, "当前正在录制中，请先停止并保存当前录屏。", "录制中", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
         Hide();
         Rectangle region;
         CaptureMode mode;
-        RecordingAudioMode pickerAudioMode;
-        int pickerDuration;
+        RecordingAudioMode audio;
         using (var picker = new RegionSelectionForm(initialMode))
         {
-            if (picker.ShowDialog() != DialogResult.OK)
-            {
-                Show();
-                return;
-            }
+            if (picker.ShowDialog() != DialogResult.OK) { Show(); return; }
             region = picker.SelectedRegion;
             mode = picker.SelectedMode;
-            pickerAudioMode = picker.SelectedAudioMode;
-            pickerDuration = picker.SelectedDurationSeconds;
+            audio = picker.SelectedAudioMode;
         }
+        await DispatchManualSelectionAsync(region, mode, audio);
+    }
+
+    private async Task DispatchManualSelectionAsync(Rectangle region, CaptureMode mode, RecordingAudioMode audio)
+    {
+        var displayIndex = DisplayIndexForRectangle(region);
         if (mode == CaptureMode.Screenshot)
         {
             await CaptureImage(() => capture.CaptureRegion(region), hideWindow: false);
@@ -99,7 +235,33 @@ public sealed class MainForm : Form
             await CaptureScroll(region);
             return;
         }
-        await StartRecording(region, mode, pickerAudioMode, pickerDuration);
+        if (mode == CaptureMode.Gif)
+        {
+            await StartGifRecordingAsync(region, displayIndex);
+            return;
+        }
+        await StartMp4RecordingAsync(new RecordingLaunchRequest(CaptureTargetKind.Region, region, 0, displayIndex, "区域录制", audio, true, 0, 0));
+    }
+
+    private async Task StartVideoPickerAsync()
+    {
+        if (activeRecorder is not null && activeRecorder.State is RecordingState.Preparing or RecordingState.Recording)
+        {
+            MessageBox.Show(this, "当前正在录制中，按 Ctrl+Alt+R 或点控制舱「停止并保存」结束本次录制。", "录制中", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        Hide();
+        using (var picker = new RecordingPickerForm())
+        {
+            if (picker.ShowDialog() != DialogResult.OK) { Show(); return; }
+            if (picker.TargetKind == CaptureTargetKind.Region && picker.SelectedMode != CaptureMode.Mp4 && picker.SelectedRegion.HasValue)
+            {
+                await DispatchManualSelectionAsync(picker.SelectedRegion.Value, picker.SelectedMode, picker.AudioMode);
+                return;
+            }
+            var req = new RecordingLaunchRequest(picker.TargetKind, picker.SelectedRegion, picker.WindowId, picker.DisplayIndex, picker.SourceLabel, picker.AudioMode, picker.ShowCursor, picker.OutputWidth, picker.OutputHeight);
+            await StartMp4RecordingAsync(req);
+        }
     }
 
     private async Task CaptureScroll(Rectangle region)
@@ -114,6 +276,7 @@ public sealed class MainForm : Form
         }
         catch (Exception error)
         {
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
             MessageBox.Show(this, error.Message, "长截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
@@ -147,41 +310,164 @@ public sealed class MainForm : Form
         }
         catch (Exception error)
         {
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
             MessageBox.Show(this, error.Message, "剪贴板表格出图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         return Task.CompletedTask;
     }
 
-    private async Task StartRecording(Rectangle region, CaptureMode mode, RecordingAudioMode audioMode, int durationSeconds)
+    private static int DisplayIndexForRectangle(Rectangle region)
     {
-        if (activeRecorder is not null)
+        var scr = Screen.FromRectangle(region);
+        return Math.Max(0, Array.FindIndex(Screen.AllScreens, s => s.DeviceName == scr.DeviceName));
+    }
+
+    private async Task StartMp4RecordingAsync(RecordingLaunchRequest req)
+    {
+        try
+        {
+            if (activeRecorder is not null) { Show(); MessageBox.Show(this, "已有录制任务，请先停止并保存当前录制。", "录制"); return; }
+            var useTrueWindow = false;
+#if !NETFRAMEWORK
+            useTrueWindow = req.Kind == CaptureTargetKind.Window && !OsVersionGate.UseGdiCaptureSource;
+#endif
+            Rectangle? region = req.Region;
+            long guardHwnd = 0;
+            if (req.Kind == CaptureTargetKind.Window)
+            {
+                if (!IsWindow(new IntPtr(req.WindowId)))
+                {
+                    Show();
+                    MessageBox.Show(this, "目标窗口已经关闭，请重新选择录制内容。", "窗口已关闭", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (useTrueWindow)
+                {
+                    guardHwnd = req.WindowId;
+                    region = null;
+                }
+                else
+                {
+                    if (!GetWindowRect(new IntPtr(req.WindowId), out var nr))
+                        throw new InvalidOperationException("无法读取目标窗口当前位置。");
+                    region = Rectangle.FromLTRB(nr.Left, nr.Top, nr.Right, nr.Bottom);
+                }
+            }
+            var effective = req with { Region = region };
+            var options = RecordingUxPlanner.BuildMp4Options(effective, useTrueWindow);
+#if NETFRAMEWORK
+            IRecordingSession recorder = new ScreenRecorder();
+#else
+            IRecordingSession recorder = new SegmentedRecordingService();
+#endif
+            var outputPath = RecordingUxPlanner.CreateDefaultPath(RecordingUxPlanner.DefaultDirectory(), req.SourceLabel, RecordingFormat.Mp4);
+            var dockTarget = region ?? Screen.AllScreens[Math.Max(0, Math.Min(Screen.AllScreens.Length - 1, options.DisplayIndex))].Bounds;
+            await StartRecorderCoreAsync(recorder, options, outputPath, req.SourceLabel, dockTarget, guardHwnd);
+        }
+        catch (Exception error)
         {
             Show();
-            MessageBox.Show(this, "已有录制任务，请先停止或取消。", "录制");
-            return;
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
+            MessageBox.Show(this, error.Message + "\n\n可重新选择声音模式（例如改为静音）后重试。", "录制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-        IRecordingSession recorder = durationSeconds > 120 && mode == CaptureMode.Mp4 ? new SegmentedRecordingService() : new ScreenRecorder();
+    }
+
+    private async Task StartGifRecordingAsync(Rectangle region, int displayIndex)
+    {
+        try
+        {
+            if (activeRecorder is not null) { Show(); MessageBox.Show(this, "已有录制任务，请先停止或保存当前录制。", "录制"); return; }
+            var options = new RecordingOptions(RecordingFormat.Gif, region, displayIndex, 12, 960, true, 120, RecordingAudioMode.None);
+            var outputPath = RecordingUxPlanner.CreateDefaultPath(RecordingUxPlanner.DefaultDirectory(), "GIF动图", RecordingFormat.Gif);
+            await StartRecorderCoreAsync(new ScreenRecorder(), options, outputPath, "GIF 动图", region, 0L);
+        }
+        catch (Exception error)
+        {
+            Show();
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
+            MessageBox.Show(this, error.Message, "录制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async Task StartRecorderCoreAsync(IRecordingSession recorder, RecordingOptions options, string outputPath, string targetLabel, Rectangle? targetRect, long guardHwnd)
+    {
         activeRecorder = recorder;
-        var format = mode == CaptureMode.Mp4 ? RecordingFormat.Mp4 : RecordingFormat.Gif;
-        var options = new RecordingOptions(format, region, 0, 12, 960, true, mode == CaptureMode.Mp4 ? durationSeconds : 120, mode == CaptureMode.Mp4 ? audioMode : RecordingAudioMode.None);
-        var control = new RecordingControlForm(recorder, TimeSpan.FromSeconds(options.DurationSeconds));
+        var control = new RecordingControlForm(recorder, TimeSpan.FromSeconds(options.DurationSeconds), targetLabel, targetRect);
         recordingControl = control;
         control.Show();
         try
         {
-            await recorder.StartAsync(options, RecordingOptionsValidator.NewOutputPath(format), overwrite: false);
+            await recorder.StartAsync(options, outputPath, overwrite: false);
+            StartWindowGuardIfNeeded(guardHwnd);
             _ = ObserveRecording(recorder);
         }
-        catch (Exception error)
+        catch
         {
+            StopWindowGuard();
             control.CloseFromRecorder();
             control.Dispose();
-            recordingControl = null;
+            if (ReferenceEquals(recordingControl, control)) recordingControl = null;
             activeRecorder = null;
+            activeRecordingHwnd = 0;
             recorder.Dispose();
-            Show();
-            MessageBox.Show(this, error.Message, "录制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            throw;
         }
+    }
+
+    private void StartWindowGuardIfNeeded(long hwnd)
+    {
+        StopWindowGuard();
+        if (hwnd == 0) return;
+        activeRecordingHwnd = hwnd;
+        windowCloseHandled = false;
+        minimizeNoticeShown = false;
+        windowGuardTimer = new System.Windows.Forms.Timer { Interval = 2000 };
+        windowGuardTimer.Tick += async (_, _) => await CheckWindowGuardTickAsync();
+        windowGuardTimer.Start();
+    }
+
+    private void StopWindowGuard()
+    {
+        windowGuardTimer?.Stop();
+        windowGuardTimer?.Dispose();
+        windowGuardTimer = null;
+        activeRecordingHwnd = 0;
+    }
+
+    private async Task CheckWindowGuardTickAsync()
+    {
+        if (activeRecordingHwnd == 0 || activeRecorder is null || activeRecorder.State != RecordingState.Recording) return;
+        var h = new IntPtr(activeRecordingHwnd);
+        if (!IsWindow(h))
+        {
+            if (!windowCloseHandled)
+            {
+                windowCloseHandled = true;
+                var rec = activeRecorder;
+                StopWindowGuard();
+                try { await rec.StopAsync(); } catch { }
+            }
+            return;
+        }
+        if (IsIconic(h))
+        {
+            var prevForeground = GetForegroundWindow();
+            ShowWindow(h, 4);
+            if (!minimizeNoticeShown)
+            {
+                minimizeNoticeShown = true;
+                recordingControl?.ShowNotice("已恢复被最小化的窗口（窗口最小化会停画面）");
+            }
+            _ = EnsureWindowRestoredLaterAsync(h, prevForeground);
+        }
+    }
+
+    private async Task EnsureWindowRestoredLaterAsync(IntPtr hwnd, IntPtr previousForeground)
+    {
+        await Task.Delay(600);
+        if (!IsWindow(hwnd) || !IsIconic(hwnd)) return;
+        ShowWindow(hwnd, 9);
+        if (previousForeground != IntPtr.Zero) SetForegroundWindow(previousForeground);
     }
 
     private async Task ObserveRecording(IRecordingSession recorder)
@@ -195,12 +481,14 @@ public sealed class MainForm : Form
         catch (TaskCanceledException) { }
         catch (Exception error)
         {
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
             MessageBox.Show(this, error.Message, "录制失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
             if (activeRecorder == recorder)
             {
+                StopWindowGuard();
                 recordingControl?.CloseFromRecorder();
                 recordingControl?.Dispose();
                 recordingControl = null;
@@ -210,6 +498,14 @@ public sealed class MainForm : Form
             }
         }
     }
+
+    [StructLayout(LayoutKind.Sequential)] private struct RECT { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     private void OpenHotkeySettings(object? sender, EventArgs e)
     {
@@ -235,6 +531,7 @@ public sealed class MainForm : Form
         }
         catch (Exception error)
         {
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
             MessageBox.Show(this, error.Message, "截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
@@ -268,6 +565,7 @@ public sealed class MainForm : Form
     }
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
+        StopWindowGuard();
         hotkeys.Dispose();
         base.OnFormClosed(e);
     }

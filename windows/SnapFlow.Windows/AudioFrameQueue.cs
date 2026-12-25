@@ -2,17 +2,25 @@ namespace SnapFlow.Windows;
 
 public sealed class AudioFrameQueue
 {
+    private const int Capacity = 512;
     private readonly Queue<PcmAudioFrame> queue = new();
     private readonly SemaphoreSlim signal = new(0);
     private readonly object sync = new();
     private readonly Func<PcmAudioFrame, Task> writer;
     private readonly Task worker;
+    private long samplesWritten;
     private bool finishing;
     private bool cancelled;
-    private TimeSpan? timelineEnd;
     private Exception? failure;
 
     public int DroppedFrames { get; private set; }
+
+    public static int ComputeSilenceFillFrames(long expectedFrames, long emittedFrames)
+    {
+        var lag = expectedFrames - emittedFrames;
+        if (lag <= 2400) return 0; // <= 50ms normal jitter tolerance, never fill
+        return (int)Math.Min(lag, 4800); // max 100ms per poll to stay smooth
+    }
 
     public AudioFrameQueue(Func<PcmAudioFrame, Task> writer)
     {
@@ -25,7 +33,7 @@ public sealed class AudioFrameQueue
         lock (sync)
         {
             if (finishing || cancelled) return;
-            if (queue.Count >= 32)
+            if (queue.Count >= Capacity)
             {
                 queue.Dequeue();
                 DroppedFrames++;
@@ -43,65 +51,64 @@ public sealed class AudioFrameQueue
             {
                 await signal.WaitAsync();
                 PcmAudioFrame? frame = null;
+                var stop = false;
                 lock (sync)
                 {
                     if (queue.Count > 0) frame = queue.Dequeue();
-                    else if (finishing || cancelled) break;
+                    else if (finishing || cancelled) stop = true;
                 }
-                if (frame is null) continue;
-                await WriteTimeline(frame);
+                if (frame is null)
+                {
+                    if (stop || cancelled) break;
+                    continue;
+                }
+                if (cancelled) break;
+                await WriteContinuous(frame);
             }
         }
         catch (Exception error) { failure = error; }
     }
 
-    private async Task WriteTimeline(PcmAudioFrame frame)
+    private async Task WriteContinuous(PcmAudioFrame frame)
     {
-        if (timelineEnd is TimeSpan end)
-        {
-            if (frame.Timestamp > end + TimeSpan.FromMilliseconds(20))
-            {
-                var gap = frame.Timestamp - end;
-                var count = Math.Max(1, (int)Math.Round(gap.TotalSeconds * 48_000));
-                await writer(new PcmAudioFrame(new byte[count * 4], end, gap));
-            }
-            if (frame.Timestamp < end)
-            {
-                if (frame.Timestamp + frame.Duration <= end) return;
-                var skip = Math.Min(frame.Samples.Length / 4, (int)((end - frame.Timestamp).TotalSeconds * 48_000));
-                var remaining = frame.Samples.Length / 4 - skip;
-                var samples = new byte[remaining * 4];
-                Array.Copy(frame.Samples, skip * 4, samples, 0, samples.Length);
-                frame = new PcmAudioFrame(samples, end, TimeSpan.FromSeconds(remaining / 48_000.0));
-            }
-        }
-        await writer(frame);
-        timelineEnd = frame.Timestamp + frame.Duration;
+        var channels = Math.Max(1, frame.Channels);
+        var sampleRate = frame.SampleRate > 0 ? frame.SampleRate : 48000;
+        var sampleFrames = frame.Samples.Length / (channels * 2);
+        if (sampleFrames <= 0) return;
+        var startTicks = samplesWritten * TimeSpan.TicksPerSecond / sampleRate;
+        var durationTicks = sampleFrames * TimeSpan.TicksPerSecond / sampleRate;
+        samplesWritten += sampleFrames;
+        var continuous = new PcmAudioFrame(frame.Samples, TimeSpan.FromTicks(startTicks), TimeSpan.FromTicks(durationTicks), sampleRate, channels);
+        await writer(continuous);
     }
 
     public async Task CompleteAsync()
     {
         lock (sync)
         {
-            if (finishing) return;
-            finishing = true;
-            signal.Release();
+            if (finishing) { }
+            else
+            {
+                finishing = true;
+                signal.Release();
+            }
         }
         await worker;
         if (failure is not null) throw failure;
-        signal.Dispose();
     }
 
     public async Task AbortAsync()
     {
         lock (sync)
         {
-            if (cancelled || finishing) return;
-            cancelled = true;
-            queue.Clear();
-            signal.Release();
+            if (cancelled) { }
+            else
+            {
+                cancelled = true;
+                queue.Clear();
+                signal.Release();
+            }
         }
         await worker;
-        signal.Dispose();
     }
 }

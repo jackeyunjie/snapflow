@@ -9,6 +9,8 @@ public sealed class Mp4Sink : IRecordingSink
     private readonly string path;
     private readonly int fps;
     private readonly object sync = new();
+    private readonly object videoLock = new();
+    private readonly object audioLock = new();
     private IntPtr sink;
     private int stream;
     private int audioStream;
@@ -145,11 +147,14 @@ public sealed class Mp4Sink : IRecordingSink
 
     public Task AppendAudioAsync(PcmAudioFrame frame)
     {
-        lock (sync)
+        lock (audioLock)
         {
-            try
+            lock (sync)
             {
                 if (!started || ended || audioMode == RecordingAudioMode.None) return Task.CompletedTask;
+            }
+            try
+            {
                 MediaFoundationNative.Check(MediaFoundationNative.MFCreateSample(out var sample), "MFCreateSample");
                 MediaFoundationNative.Check(MediaFoundationNative.MFCreateMemoryBuffer((uint)frame.Samples.Length, out var buffer), "MFCreateMemoryBuffer");
                 try
@@ -177,9 +182,12 @@ public sealed class Mp4Sink : IRecordingSink
 
     public Task AppendAsync(CapturedFrame frame)
     {
-        lock (sync)
+        lock (videoLock)
         {
-            if (!started || ended) return Task.CompletedTask;
+            lock (sync)
+            {
+                if (!started || ended) return Task.CompletedTask;
+            }
             using var scaled = Scale(frame.Image);
             Write(scaled, frame.Timestamp);
             FrameCount++;
@@ -189,12 +197,13 @@ public sealed class Mp4Sink : IRecordingSink
 
     private Bitmap Scale(Bitmap source)
     {
-        if (source.Width == Width && source.Height == Height) return new Bitmap(source);
         var output = new Bitmap(Width, Height, PixelFormat.Format32bppArgb);
         using var graphics = Graphics.FromImage(output);
+        graphics.Clear(Color.Black);
         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
         graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-        graphics.DrawImage(source, new Rectangle(0, 0, Width, Height));
+        var fit = VideoFrameMath.ComputeFitRectangle(source.Width, source.Height, Width, Height);
+        if (!fit.IsEmpty) graphics.DrawImage(source, fit);
         return output;
     }
 
@@ -269,6 +278,11 @@ public sealed class Mp4Sink : IRecordingSink
         {
             if (ended) return Task.CompletedTask;
             ended = true;
+        }
+        lock (videoLock) { }
+        lock (audioLock) { }
+        lock (sync)
+        {
             if (started && FrameCount > 0) MediaFoundationNative.Finalize(sink);
             Release();
             MediaFoundationNative.MFShutdown();
@@ -282,6 +296,11 @@ public sealed class Mp4Sink : IRecordingSink
         {
             if (ended) return Task.CompletedTask;
             ended = true;
+        }
+        lock (videoLock) { }
+        lock (audioLock) { }
+        lock (sync)
+        {
             Release();
             MediaFoundationNative.MFShutdown();
         }

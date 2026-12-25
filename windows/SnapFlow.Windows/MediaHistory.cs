@@ -24,9 +24,14 @@ public sealed class MediaHistory
         var entries = new List<MediaHistoryEntry>();
         foreach (var image in images.List())
             entries.Add(new MediaHistoryEntry(image.Id, image.Path, "image", image.CreatedAt, image.PixelWidth, image.PixelHeight, null, null));
-        var directory = RecordingOptionsValidator.RecordingsDirectory();
-        foreach (var path in Directory.EnumerateFiles(directory).Where(path => Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".gif")
-                     .OrderByDescending(File.GetCreationTimeUtc).Take(200))
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in new[] { RecordingOptionsValidator.RecordingsDirectory(), RecordingUxPlanner.DefaultDirectory() })
+        {
+            if (!Directory.Exists(root)) continue;
+            foreach (var path in Directory.EnumerateFiles(root).Where(path => Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".gif"))
+                paths.Add(path);
+        }
+        foreach (var path in paths.OrderByDescending(File.GetCreationTimeUtc))
         {
             try { entries.Add(ReadMedia(path)); }
             catch { }
@@ -99,12 +104,16 @@ public sealed class MediaHistory
         }
     }
 
+    public static bool IsAllowedHistoryPath(string fullPath, string captureRoot, string legacyRecordingRoot, string userRecordingRoot) =>
+        IsWithin(fullPath, captureRoot) || IsWithin(fullPath, legacyRecordingRoot) || IsWithin(fullPath, userRecordingRoot);
+
     private static string ValidatePath(string path)
     {
         var fullPath = Path.GetFullPath(path);
         var captureRoot = Path.GetFullPath(imagesDirectory());
         var recordingRoot = Path.GetFullPath(RecordingOptionsValidator.RecordingsDirectory());
-        if (!IsWithin(fullPath, captureRoot) && !IsWithin(fullPath, recordingRoot))
+        var userRecordingRoot = Path.GetFullPath(RecordingUxPlanner.DefaultDirectory());
+        if (!IsAllowedHistoryPath(fullPath, captureRoot, recordingRoot, userRecordingRoot))
             throw new UnauthorizedAccessException("只能访问 SnapFlow 本地历史中的文件。");
         if (!File.Exists(fullPath)) throw new FileNotFoundException("历史文件不存在。", fullPath);
         return fullPath;

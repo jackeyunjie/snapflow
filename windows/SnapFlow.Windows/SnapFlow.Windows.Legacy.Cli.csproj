@@ -9,7 +9,7 @@
     <LangVersion>12.0</LangVersion>
     <AssemblyName>SnapFlow.Windows.Cli</AssemblyName>
     <RootNamespace>SnapFlow.Windows</RootNamespace>
-    <Version>0.3.2-legacy.1</Version>
+    <Version>0.3.3-legacy.1</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts\**;obj\**;bin\**</DefaultItemExcludes>
     <AppConfig>$(MSBuildProjectDirectory)\Legacy\App.Legacy.config</AppConfig>

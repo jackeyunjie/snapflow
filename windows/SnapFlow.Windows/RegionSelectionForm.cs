@@ -3,19 +3,28 @@ namespace SnapFlow.Windows;
 public sealed class RegionSelectionForm : Form
 {
     private Point start;
-    private Point anchor;
     private Rectangle selected;
     private bool dragging;
-    private bool resizing;
-    private readonly Button confirm = new() { AutoSize = true, Margin = new Padding(5) };
-    private readonly Label hint = new() { AutoSize = true, ForeColor = Color.Black, Margin = new Padding(12, 13, 5, 5) };
-    private readonly ComboBox audioSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 180, Margin = new Padding(5) };
-    private readonly NumericUpDown durationSelector = new() { Minimum = 1, Maximum = 120, Value = 2, Width = 70, Margin = new Padding(5) };
-    private readonly Label durationLabel = new() { Text = "分钟", AutoSize = true, Margin = new Padding(0, 13, 5, 5) };
+    private bool moving;
+    private int resizeEdges;
+    private Point moveOffset;
+
+    private readonly Panel toolPanel = new() { BackColor = Color.FromArgb(0x22, 0x25, 0x2B), ForeColor = Color.White };
+    private readonly Panel hintPanel = new() { BackColor = Color.White };
+    private readonly Label hintLabel = new() { Dock = DockStyle.Fill, ForeColor = Color.FromArgb(0x1F, 0x23, 0x29), Font = new Font("Microsoft YaHei UI", 9f), TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 8, 0), AutoEllipsis = true };
+    private readonly Label errorLabel = new() { BackColor = Color.FromArgb(0xE5, 0x48, 0x4D), ForeColor = Color.White, Text = "请先拖出一块区域，或点工具条上的「全屏」", TextAlign = ContentAlignment.MiddleCenter, Visible = false, Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold) };
+    private readonly ComboBox audioSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 168, BackColor = Color.FromArgb(0x2F, 0x34, 0x3E), ForeColor = Color.White };
+    private readonly Label noLimitLabel = new() { TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(0x7E, 0xE2, 0xA8), BackColor = Color.FromArgb(0x1E, 0x3B, 0x2C), Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold), Height = 28 };
+    private readonly Button confirm = new() { FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold), Size = new Size(128, 38) };
+    private readonly Button btnFullscreen = new() { Text = "全屏", FlatStyle = FlatStyle.Flat, Size = new Size(62, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
+    private readonly Button btnCancel = new() { Text = "取消", FlatStyle = FlatStyle.Flat, Size = new Size(54, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
+    private readonly Button[] modeButtons = new Button[4];
+
+    private Bitmap? backgroundImage;
 
     public Rectangle SelectedRegion => selected;
     public CaptureMode SelectedMode { get; private set; }
-    public int SelectedDurationSeconds => SelectedMode == CaptureMode.Mp4 ? (int)durationSelector.Value * 60 : 120;
+    public int SelectedDurationSeconds => SelectedMode == CaptureMode.Mp4 ? RecordingUxPlanner.ManualStopMp4DurationSeconds : 120;
     public RecordingAudioMode SelectedAudioMode => SelectedMode == CaptureMode.Mp4 && audioSelector.SelectedItem is AudioChoice choice
         ? choice.Mode
         : RecordingAudioMode.None;
@@ -27,77 +36,137 @@ public sealed class RegionSelectionForm : Form
         StartPosition = FormStartPosition.Manual;
         Bounds = SystemInformation.VirtualScreen;
         FormBorderStyle = FormBorderStyle.None;
+        Opacity = 1.0;
         ShowInTaskbar = false;
         TopMost = true;
         KeyPreview = true;
         BackColor = Color.Black;
-        Opacity = 0.72;
         Cursor = Cursors.Cross;
         DoubleBuffered = true;
-        var toolbar = new FlowLayoutPanel
+
+        try { backgroundImage = new CaptureService().CaptureRegion(SystemInformation.VirtualScreen); }
+        catch { backgroundImage = null; }
+
+        for (var i = 0; i < modeButtons.Length; i++)
         {
-            Dock = DockStyle.Top,
-            AutoSize = true,
-            Padding = new Padding(10),
-            BackColor = Color.White,
-            ForeColor = Color.Black,
-            WrapContents = true
-        };
-        toolbar.Controls.Add(ModeButton("截图", CaptureMode.Screenshot));
-        toolbar.Controls.Add(ModeButton("长截图", CaptureMode.Scroll));
-        toolbar.Controls.Add(ModeButton("MP4", CaptureMode.Mp4));
-        toolbar.Controls.Add(ModeButton("GIF", CaptureMode.Gif));
+            var b = new Button { FlatStyle = FlatStyle.Flat, Size = new Size(62, 34), ForeColor = Color.White };
+            b.FlatAppearance.BorderSize = 0;
+            modeButtons[i] = b;
+            toolPanel.Controls.Add(b);
+        }
+        modeButtons[0].Text = "截图"; modeButtons[0].Click += (_, _) => SetMode(CaptureMode.Screenshot);
+        modeButtons[1].Text = "长截图"; modeButtons[1].Click += (_, _) => SetMode(CaptureMode.Scroll);
+        modeButtons[2].Text = "录屏"; modeButtons[2].Click += (_, _) => SetMode(CaptureMode.Mp4);
+        modeButtons[3].Text = "GIF"; modeButtons[3].Click += (_, _) => SetMode(CaptureMode.Gif);
+
         audioSelector.Items.AddRange(new object[]
         {
             new AudioChoice("系统声音", RecordingAudioMode.System),
             new AudioChoice("麦克风", RecordingAudioMode.Microphone),
-            new AudioChoice("系统声音 + 麦克风", RecordingAudioMode.Mix),
+            new AudioChoice("系统+麦克风", RecordingAudioMode.Mix),
             new AudioChoice("静音", RecordingAudioMode.None)
         });
         audioSelector.SelectedIndex = 0;
-        toolbar.Controls.Add(audioSelector);
-        if (int.TryParse(Environment.GetEnvironmentVariable("SNAPFLOW_MAX_RECORD_MINUTES"), out var maximumMinutes))
-            durationSelector.Maximum = Compat.Clamp(maximumMinutes, 1, 1440);
-        toolbar.Controls.Add(durationSelector);
-        toolbar.Controls.Add(durationLabel);
-        var currentScreen = new Button { Text = "当前屏幕", AutoSize = true, Margin = new Padding(5), Padding = new Padding(5) };
-        currentScreen.Click += (_, _) =>
+
+        confirm.FlatAppearance.BorderSize = 0;
+        confirm.Click += (_, _) => Confirm();
+        btnFullscreen.FlatAppearance.BorderColor = Color.FromArgb(0x4C, 0x52, 0x60);
+        btnFullscreen.Click += (_, _) =>
         {
             selected = Screen.FromPoint(Cursor.Position).Bounds;
+            errorLabel.Visible = false;
+            LayoutOverlays();
             Invalidate();
-            if (SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif) Confirm();
         };
-        toolbar.Controls.Add(currentScreen);
-        confirm.Click += (_, _) => Confirm();
-        toolbar.Controls.Add(confirm);
-        toolbar.Controls.Add(hint);
-        Controls.Add(toolbar);
+        btnCancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+
+        toolPanel.Controls.AddRange(new Control[] { audioSelector, noLimitLabel, btnFullscreen, confirm, btnCancel });
+        hintPanel.Controls.Add(hintLabel);
+        Controls.Add(toolPanel);
+        Controls.Add(hintPanel);
+        Controls.Add(errorLabel);
+        hintPanel.BringToFront();
+        toolPanel.BringToFront();
+        errorLabel.BringToFront();
+
         UpdateMode();
     }
 
-    private Button ModeButton(string title, CaptureMode mode)
+    private void SetMode(CaptureMode mode)
     {
-        var button = new Button { Text = title, AutoSize = true, Margin = new Padding(5), Padding = new Padding(5) };
-        button.Click += (_, _) => { SelectedMode = mode; UpdateMode(); };
-        return button;
+        SelectedMode = mode;
+        errorLabel.Visible = false;
+        UpdateMode();
+        Invalidate();
     }
 
     private void UpdateMode()
     {
+        var modes = new[] { CaptureMode.Screenshot, CaptureMode.Scroll, CaptureMode.Mp4, CaptureMode.Gif };
+        for (var i = 0; i < modes.Length; i++)
+        {
+            modeButtons[i].BackColor = modes[i] == SelectedMode ? Color.FromArgb(0x33, 0x70, 0xFF) : Color.FromArgb(0x16, 0x18, 0x1D);
+            modeButtons[i].ForeColor = Color.White;
+        }
+
+        audioSelector.Visible = SelectedMode == CaptureMode.Mp4;
+        noLimitLabel.Visible = SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif;
+        noLimitLabel.Text = SelectedMode == CaptureMode.Gif ? "GIF 最长 2 分钟" : "不限时长 · 手动停";
+        noLimitLabel.ForeColor = SelectedMode == CaptureMode.Gif ? Color.FromArgb(0xFF, 0xD6, 0x66) : Color.FromArgb(0x7E, 0xE2, 0xA8);
+        noLimitLabel.BackColor = SelectedMode == CaptureMode.Gif ? Color.FromArgb(0x3B, 0x2E, 0x1A) : Color.FromArgb(0x1E, 0x3B, 0x2C);
+
         confirm.Text = SelectedMode switch
         {
-            CaptureMode.Screenshot => "开始截图",
-            CaptureMode.Scroll => "开始长截图",
-            CaptureMode.Mp4 => "开始 MP4",
-            CaptureMode.Gif => "开始 GIF",
+            CaptureMode.Screenshot => "✓ 完成截图",
+            CaptureMode.Scroll => "✓ 开始长截图",
+            CaptureMode.Mp4 => "● 开始录制",
+            CaptureMode.Gif => "✓ 开始 GIF",
             _ => "开始"
         };
-        audioSelector.Visible = SelectedMode == CaptureMode.Mp4;
-        durationSelector.Visible = SelectedMode == CaptureMode.Mp4;
-        durationLabel.Visible = SelectedMode == CaptureMode.Mp4;
-        hint.Text = SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif
-            ? "拖拽框选，松开鼠标即开始 · Esc 取消"
-            : "拖拽框选 · 拖动边角调整 · Enter 开始 · Esc 取消";
+        confirm.BackColor = SelectedMode == CaptureMode.Mp4 ? Color.FromArgb(0xF5, 0x4A, 0x45) : Color.FromArgb(0x33, 0x70, 0xFF);
+
+        hintLabel.Text = SelectedMode switch
+        {
+            CaptureMode.Mp4 => "提示：松手不会开录 · 拖边角可微调 · 点「开始录制」或按 Enter",
+            CaptureMode.Gif => "提示：松手不会自动开始 · 调好选框后点开始（最长 2 分钟）",
+            CaptureMode.Scroll => "提示：拖拽框选 · 拖动边角或框内移动调整 · Enter 开始 · Esc 取消",
+            _ => "提示：拖拽框选 · 拖动边角或框内移动调整 · Enter 确认 · Esc 取消"
+        };
+
+        var x = 10;
+        foreach (var b in modeButtons) { b.Location = new Point(x, 12); x += 66; }
+        if (audioSelector.Visible) { audioSelector.Location = new Point(x + 4, 14); x += 180; }
+        if (noLimitLabel.Visible)
+        {
+            var lw = SelectedMode == CaptureMode.Gif ? 126 : 118;
+            noLimitLabel.Size = new Size(lw, 28);
+            noLimitLabel.Location = new Point(x, 15);
+            x += lw + 8;
+        }
+        btnFullscreen.Location = new Point(x + 4, 12); x += 62 + 12;
+        confirm.Location = new Point(x, 10); x += 128 + 8;
+        btnCancel.Location = new Point(x, 12); x += 54 + 12;
+        toolPanel.Width = x + 2;
+        toolPanel.Height = 58;
+        LayoutOverlays();
+    }
+
+    private void LayoutOverlays()
+    {
+        var wa = Screen.FromRectangle(selected.Width > 0 ? selected : new Rectangle(Cursor.Position, Size.Empty)).WorkingArea;
+        var (tbS, hintS, errS) = RecordingUxPlanner.ComputeSelectionOverlays(wa, selected, toolPanel.Width, toolPanel.Height);
+        toolPanel.Location = PointToClient(tbS.Location);
+
+        hintPanel.Width = Math.Max(1, Math.Min(hintS.Width, TextRenderer.MeasureText(hintLabel.Text, hintLabel.Font).Width + 32));
+        var hintPt = PointToClient(hintS.Location);
+        var centeredX = toolPanel.Left + (toolPanel.Width - hintPanel.Width) / 2;
+        hintPt.X = Math.Max(8, Math.Min(Math.Max(8, ClientSize.Width - hintPanel.Width - 8), centeredX));
+        if (hintPt.Y + hintPanel.Height > toolPanel.Top && hintPt.Y < toolPanel.Bottom)
+            hintPt.Y = Math.Max(8, toolPanel.Top - hintPanel.Height - 6);
+        hintPanel.Location = hintPt;
+
+        errorLabel.Size = new Size(errS.Width, 32);
+        errorLabel.Location = PointToClient(errS.Location);
     }
 
     private sealed record AudioChoice(string Label, RecordingAudioMode Mode)
@@ -110,54 +179,104 @@ public sealed class RegionSelectionForm : Form
         base.OnMouseDown(e);
         if (e.Button != MouseButtons.Left) return;
         var current = PointToScreen(e.Location);
-        if (BeginResize(current)) return;
-        start = current;
-        selected = new Rectangle(start, Size.Empty);
-        dragging = true;
+        var handleEdges = HitHandle(current);
+        errorLabel.Visible = false;
+        if (handleEdges != 0)
+        {
+            resizeEdges = handleEdges;
+            dragging = false;
+            moving = false;
+        }
+        else if (selected.Width >= 4 && selected.Height >= 4 && selected.Contains(current))
+        {
+            moving = true;
+            dragStartOffset(current);
+            resizeEdges = 0;
+        }
+        else
+        {
+            start = current;
+            selected = new Rectangle(start, Size.Empty);
+            dragging = true;
+            moving = false;
+            resizeEdges = 0;
+        }
+        Invalidate();
+        LayoutOverlays();
     }
 
-    private bool BeginResize(Point current)
+    private void dragStartOffset(Point current) => moveOffset = new Point(current.X - selected.Left, current.Y - selected.Top);
+
+    private int HitHandle(Point screenPoint)
     {
-        if (selected.Width < 4 || selected.Height < 4) return false;
-        var corners = new[]
+        if (selected.Width < 4 || selected.Height < 4) return 0;
+        var pts = new (Point P, int Edges)[]
         {
-            (Corner: new Point(selected.Left, selected.Top), Opposite: new Point(selected.Right, selected.Bottom)),
-            (Corner: new Point(selected.Right, selected.Top), Opposite: new Point(selected.Left, selected.Bottom)),
-            (Corner: new Point(selected.Left, selected.Bottom), Opposite: new Point(selected.Right, selected.Top)),
-            (Corner: new Point(selected.Right, selected.Bottom), Opposite: new Point(selected.Left, selected.Top))
+            (new Point(selected.Left, selected.Top), 1 | 4),
+            (new Point(selected.Left + selected.Width / 2, selected.Top), 4),
+            (new Point(selected.Right, selected.Top), 2 | 4),
+            (new Point(selected.Right, selected.Top + selected.Height / 2), 2),
+            (new Point(selected.Right, selected.Bottom), 2 | 8),
+            (new Point(selected.Left + selected.Width / 2, selected.Bottom), 8),
+            (new Point(selected.Left, selected.Bottom), 1 | 8),
+            (new Point(selected.Left, selected.Top + selected.Height / 2), 1),
         };
-        foreach (var item in corners)
-        {
-            if (Math.Abs(current.X - item.Corner.X) > 14 || Math.Abs(current.Y - item.Corner.Y) > 14) continue;
-            anchor = item.Opposite;
-            resizing = true;
-            return true;
-        }
-        return false;
+        foreach (var item in pts)
+            if (Math.Abs(screenPoint.X - item.P.X) <= 9 && Math.Abs(screenPoint.Y - item.P.Y) <= 9) return item.Edges;
+        return 0;
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        if (!dragging && !resizing) return;
         var current = PointToScreen(e.Location);
-        if (resizing) selected = Normalize(anchor, current);
-        else selected = Normalize(start, current);
+        if (!dragging && !moving && resizeEdges == 0)
+        {
+            var h = HitHandle(current);
+            Cursor = h switch
+            {
+                1 or 2 => Cursors.SizeWE,
+                4 or 8 => Cursors.SizeNS,
+                1 | 4 or 2 | 8 => Cursors.SizeNWSE,
+                2 | 4 or 1 | 8 => Cursors.SizeNESW,
+                _ => selected.Width >= 4 && selected.Contains(current) ? Cursors.SizeAll : Cursors.Cross
+            };
+            return;
+        }
+
+        if (moving)
+        {
+            var vs = SystemInformation.VirtualScreen;
+            var nx = Math.Max(vs.Left, Math.Min(vs.Right - selected.Width, current.X - moveOffset.X));
+            var ny = Math.Max(vs.Top, Math.Min(vs.Bottom - selected.Height, current.Y - moveOffset.Y));
+            selected.Location = new Point(nx, ny);
+        }
+        else if (resizeEdges != 0)
+        {
+            int l = selected.Left, r = selected.Right, t = selected.Top, b = selected.Bottom;
+            if ((resizeEdges & 1) != 0) l = current.X;
+            if ((resizeEdges & 2) != 0) r = current.X;
+            if ((resizeEdges & 4) != 0) t = current.Y;
+            if ((resizeEdges & 8) != 0) b = current.Y;
+            selected = Rectangle.FromLTRB(Math.Min(l, r), Math.Min(t, b), Math.Max(l, r), Math.Max(t, b));
+        }
+        else if (dragging)
+        {
+            selected = Rectangle.FromLTRB(Math.Min(start.X, current.X), Math.Min(start.Y, current.Y), Math.Max(start.X, current.X), Math.Max(start.Y, current.Y));
+        }
+        LayoutOverlays();
         Invalidate();
     }
-
-    private static Rectangle Normalize(Point first, Point second) => Rectangle.FromLTRB(
-        Math.Min(first.X, second.X), Math.Min(first.Y, second.Y),
-        Math.Max(first.X, second.X), Math.Max(first.Y, second.Y));
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Left) return;
-        var completedSelection = dragging;
         dragging = false;
-        resizing = false;
-        if (completedSelection && SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif) Confirm();
+        moving = false;
+        resizeEdges = 0;
+        LayoutOverlays();
+        Invalidate();
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -167,16 +286,41 @@ public sealed class RegionSelectionForm : Form
         {
             DialogResult = DialogResult.Cancel;
             Close();
+            return;
         }
-        else if (e.KeyCode == Keys.Enter)
+        if (e.KeyCode == Keys.Enter)
         {
             Confirm();
+            return;
+        }
+        if (selected.Width >= 4 && selected.Height >= 4)
+        {
+            var step = e.Control ? 10 : 1;
+            var dx = e.KeyCode == Keys.Left ? -step : e.KeyCode == Keys.Right ? step : 0;
+            var dy = e.KeyCode == Keys.Up ? -step : e.KeyCode == Keys.Down ? step : 0;
+            if (dx != 0 || dy != 0)
+            {
+                var vs = SystemInformation.VirtualScreen;
+                var nx = Math.Max(vs.Left, Math.Min(vs.Right - selected.Width, selected.Left + dx));
+                var ny = Math.Max(vs.Top, Math.Min(vs.Bottom - selected.Height, selected.Top + dy));
+                selected.Location = new Point(nx, ny);
+                e.Handled = true;
+                LayoutOverlays();
+                Invalidate();
+            }
         }
     }
 
     private void Confirm()
     {
-        if (selected.Width < 4 || selected.Height < 4) return;
+        if (selected.Width < 4 || selected.Height < 4)
+        {
+            errorLabel.Visible = true;
+            errorLabel.BringToFront();
+            LayoutOverlays();
+            Invalidate();
+            return;
+        }
         DialogResult = DialogResult.OK;
         Close();
     }
@@ -184,18 +328,53 @@ public sealed class RegionSelectionForm : Form
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
+        var g = e.Graphics;
+        g.Clear(Color.Black);
+        var vs = SystemInformation.VirtualScreen;
+        var destBg = new Rectangle(PointToClient(vs.Location), vs.Size);
+        if (backgroundImage is not null) g.DrawImage(backgroundImage, destBg);
+
+        using var dimBrush = new SolidBrush(Color.FromArgb(122, 0, 0, 0));
+        g.FillRectangle(dimBrush, ClientRectangle);
+
         var local = new Rectangle(PointToClient(selected.Location), selected.Size);
         if (local.Width >= 1 && local.Height >= 1)
         {
-            using var fill = new SolidBrush(Color.FromArgb(65, Color.DeepSkyBlue));
-            using var border = new Pen(Color.DeepSkyBlue, 2);
-            using var handle = new SolidBrush(Color.White);
-            e.Graphics.FillRectangle(fill, local);
-            e.Graphics.DrawRectangle(border, local);
-            foreach (var point in new[] { new Point(local.Left, local.Top), new Point(local.Right, local.Top), new Point(local.Left, local.Bottom), new Point(local.Right, local.Bottom) })
-                e.Graphics.FillRectangle(handle, point.X - 5, point.Y - 5, 10, 10);
-            var size = $"{selected.Width} × {selected.Height} · {SelectedMode}";
-            TextRenderer.DrawText(e.Graphics, size, Font, new Point(local.Left + 8, Math.Max(80, local.Top - 26)), Color.White, Color.Black);
+            g.SetClip(local);
+            if (backgroundImage is not null) g.DrawImage(backgroundImage, destBg);
+            g.ResetClip();
+
+            using var border = new Pen(Color.FromArgb(0x33, 0x70, 0xFF), 3);
+            using var handleFill = new SolidBrush(Color.White);
+            g.DrawRectangle(border, local);
+            foreach (var hp in HandleCenters(local))
+            {
+                g.FillRectangle(handleFill, hp.X - 6, hp.Y - 6, 12, 12);
+                using var hpPen = new Pen(Color.FromArgb(0x33, 0x70, 0xFF), 2);
+                g.DrawRectangle(hpPen, hp.X - 6, hp.Y - 6, 12, 12);
+            }
+
+            var text = $"{selected.Width} × {selected.Height} 像素";
+            var sz = TextRenderer.MeasureText(text, Font);
+            using var badgeBg = new SolidBrush(Color.FromArgb(0x1F, 0x23, 0x29));
+            var bx = Math.Max(local.Left + 8, ClientRectangle.Left + 4);
+            var by = Math.Min(Math.Max(local.Top + 8, ClientRectangle.Top + 4), Math.Max(ClientRectangle.Top + 4, local.Bottom - 34));
+            g.FillRectangle(badgeBg, bx, by, sz.Width + 14, 26);
+            TextRenderer.DrawText(g, text, Font, new Point(bx + 7, by + 5), Color.White);
         }
+    }
+
+    private static IEnumerable<Point> HandleCenters(Rectangle r) => new[]
+    {
+        new Point(r.Left, r.Top), new Point(r.Left + r.Width / 2, r.Top), new Point(r.Right, r.Top),
+        new Point(r.Right, r.Top + r.Height / 2), new Point(r.Right, r.Bottom), new Point(r.Left + r.Width / 2, r.Bottom),
+        new Point(r.Left, r.Bottom), new Point(r.Left, r.Top + r.Height / 2)
+    };
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        backgroundImage?.Dispose();
+        backgroundImage = null;
+        base.OnFormClosing(e);
     }
 }

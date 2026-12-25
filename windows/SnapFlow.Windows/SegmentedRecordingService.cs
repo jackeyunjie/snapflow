@@ -100,6 +100,8 @@ public sealed class SegmentedRecordingService : IRecordingSession
             timeline.OutputPath = descriptor.Path;
             timeline.Partial = false;
             RecordingTimelineStore.Save(timelinePath, timeline);
+            try { if (Directory.Exists(work)) Directory.Delete(work, true); }
+            catch (Exception cleanupError) { System.Diagnostics.Debug.WriteLine(cleanupError.Message); }
             State = RecordingState.Finished;
             completion.TrySetResult(descriptor);
         }
