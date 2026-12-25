@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-VERSION="${1:-0.3.0-beta.2}"
+VERSION="${1:-0.3.0-beta.8}"
 APP_NAME="SnapFlow.app"
 DMG="$ROOT/dist/SnapFlow-$VERSION.dmg"
 STAGE="$ROOT/Artifacts/dmg-root"
@@ -23,6 +23,6 @@ hdiutil create \
   -srcfolder "$STAGE" \
   -ov "$DMG" >/dev/null
 hdiutil verify "$DMG" >/dev/null
-shasum -a 256 "$DMG" > "$DMG.sha256"
+(cd "$ROOT/dist" && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
 printf 'DMG: %s\n' "$DMG"
 cat "$DMG.sha256"

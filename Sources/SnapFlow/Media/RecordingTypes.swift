@@ -1,8 +1,66 @@
+import AppKit
 import Foundation
 
 enum RecordingFormat: String {
     case mp4
     case gif
+}
+
+enum ScreenRecordingTarget: Equatable {
+    case display(displayID: UInt32)
+    case window(windowID: UInt32)
+    case area(displayID: UInt32, localRect: CGRect)
+
+    var displayIDHint: UInt32? {
+        switch self {
+        case .display(let id), .area(let id, _): return id
+        case .window: return nil
+        }
+    }
+}
+
+enum RecordingSizeCap: String, CaseIterable {
+    case original
+    case p1080
+    case p720
+
+    var title: String {
+        switch self {
+        case .original: return "原始尺寸"
+        case .p1080: return "1080p 上限"
+        case .p720: return "720p 上限"
+        }
+    }
+
+    func outputPixelSize(for native: CGSize) -> CGSize {
+        let maxW = Int(native.width.rounded())
+        let maxH = Int(native.height.rounded())
+        guard maxW >= 2, maxH >= 2 else { return CGSize(width: 2, height: 2) }
+        let longLimit: Double
+        let shortLimit: Double
+        switch self {
+        case .original:
+            return CGSize(width: evenDimension(maxW), height: evenDimension(maxH))
+        case .p1080:
+            longLimit = 1920
+            shortLimit = 1080
+        case .p720:
+            longLimit = 1280
+            shortLimit = 720
+        }
+        let longest = Double(max(maxW, maxH))
+        let shortest = Double(min(maxW, maxH))
+        let scale = min(1.0, min(longLimit / longest, shortLimit / shortest))
+        return CGSize(
+            width: evenDimension(Int((Double(maxW) * scale).rounded(.down))),
+            height: evenDimension(Int((Double(maxH) * scale).rounded(.down)))
+        )
+    }
+
+    private func evenDimension(_ value: Int) -> Int {
+        let clamped = max(2, min(8192, value))
+        return clamped % 2 == 0 ? clamped : clamped - 1
+    }
 }
 
 struct RecordingDescriptor: Encodable {

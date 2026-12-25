@@ -1420,4 +1420,91 @@ if CommandLine.arguments.contains("--table-shot-smoke") {
     }
 }
 
+if CommandLine.arguments.contains("--asr-smoke") {
+    let env = ProcessInfo.processInfo.environment
+    Task { @MainActor in
+        do {
+            try await TranscriptionDiagnostics.runASRSmoke(
+                extractOnlyVideo: env["SNAPFLOW_ASR_EXTRACT_VIDEO"],
+                extractOutDir: env["SNAPFLOW_ASR_EXTRACT_OUT"]
+            )
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("ASR smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--feedback-smoke") {
+    Task { @MainActor in
+        do {
+            try await TranscriptionDiagnostics.runFeedbackSmoke()
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("Feedback smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if let index = CommandLine.arguments.firstIndex(of: "--export-audio-smoke") {
+    let path = CommandLine.arguments.indices.contains(index + 1) && !CommandLine.arguments[index + 1].hasPrefix("--")
+        ? CommandLine.arguments[index + 1]
+        : nil
+    Task { @MainActor in
+        do {
+            try await TranscriptionDiagnostics.runExportAudioSmoke(inputPath: path)
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("Export M4A smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--recording-ui-smoke") {
+    let dir = ProcessInfo.processInfo.environment["SNAPFLOW_UI_SMOKE_DIR"]
+    Task { @MainActor in
+        do {
+            try await RecordingUISmoke.run(appDelegate: appDelegate, screenshotDir: dir)
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("Recording UI smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--occlusion-record-smoke") {
+    Task { @MainActor in
+        do {
+            let ok = try await RecordingRuntimeSmoke.runOcclusionRecordSmoke()
+            exit(ok ? 0 : 2)
+        } catch {
+            FileHandle.standardError.write("Occlusion record smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+var fixtureWindowRetain: NSWindow?
+if CommandLine.arguments.contains("--fixture-window") {
+    Task { @MainActor in
+        fixtureWindowRetain = RecordingRuntimeSmoke.makeFixtureWindow()
+    }
+}
+
+if CommandLine.arguments.contains("--ui-session-e2e-smoke") {
+    Task { @MainActor in
+        do {
+            try await UISessionE2ESmoke.run(appDelegate: appDelegate)
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("UI session E2E smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
 application.run()

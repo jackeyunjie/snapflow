@@ -103,6 +103,16 @@ enum CLIError: Error, Equatable {
             case .gifFailed: return .encodingFailed(error.localizedDescription)
             }
         }
+        if let error = error as? TranscriptionError {
+            switch error {
+            case .noAudioTrack, .invalidWAV:
+                return .invalidInput(error.localizedDescription)
+            case .cancelled:
+                return .cancelled
+            default:
+                return .encodingFailed(FeedbackInfoBuilder.redactSecrets(error.localizedDescription))
+            }
+        }
         let nsError = error as NSError
         if nsError.domain == NSCocoaErrorDomain,
            [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(nsError.code) {

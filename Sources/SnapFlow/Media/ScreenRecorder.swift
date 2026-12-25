@@ -25,6 +25,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     private var state = State.idle
     private var generation: UInt = 0
     private var stream: SCStream?
+    private var systemAudioStream: SCStream?
     private var frameWriter: VideoFrameWriter?
     private var audioController: RecordingAudioController?
     private var mixerDroppedAudioFrames = 0
@@ -59,6 +60,26 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
         outputURL: URL,
         overwrite: Bool = false
     ) async throws {
+        try await start(
+            target: .display(displayID: displayID), format: format, fps: fps, maxWidth: maxWidth,
+            audioMode: audioMode, durationLimit: durationLimit, outputURL: outputURL,
+            overwrite: overwrite, sizeCap: .original, showsCursor: true, legacyDisplayPointSize: true
+        )
+    }
+
+    func start(
+        target: ScreenRecordingTarget,
+        format: RecordingFormat,
+        fps: Int = 12,
+        maxWidth: Int = 1920,
+        audioMode: RecordingAudioMode = .none,
+        durationLimit: TimeInterval = 300,
+        outputURL: URL,
+        overwrite: Bool = false,
+        sizeCap: RecordingSizeCap = .original,
+        showsCursor: Bool = true,
+        legacyDisplayPointSize: Bool = false
+    ) async throws {
         guard state == .idle || state == .finished || state == .failed else {
             throw RecordingError.invalidConfiguration("已有录制任务，请先停止或取消。")
         }
@@ -83,6 +104,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
             Task { @MainActor in await self?.handleStreamFailure(error, source: source) }
         }
         stream = nil
+        systemAudioStream = nil
         frameWriter = nil
         temporaryVideoURL = nil
         startedAt = nil
@@ -105,6 +127,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
         mixerDroppedAudioFrames = 0
 
         var localStream: SCStream?
+        var localAudioStream: SCStream?
         var localWriter: VideoFrameWriter?
         var localTemporary: URL?
         do {
@@ -117,31 +140,76 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
                     throw RecordingError.permissionRequired
                 }
             }
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            let isWindowTarget: Bool = { if case .window = target { return true } else { return false } }()
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: !isWindowTarget)
             try ensurePreparing(token)
-            guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
-                throw CaptureError.displayUnavailable
-            }
+            let ownPID = ProcessInfo.processInfo.processIdentifier
+            let ownBundle = Bundle.main.bundleIdentifier
             let excluded = content.windows.filter {
-                $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier
+                $0.owningApplication?.processID == ownPID ||
+                    (ownBundle != nil && $0.owningApplication?.bundleIdentifier == ownBundle)
             }
-            let filter = SCContentFilter(display: display, excludingWindows: excluded)
+            let filter: SCContentFilter
+            var nativeSize = CGSize.zero
+            var sourceRect: CGRect? = nil
+            switch target {
+            case .display(let displayID):
+                guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+                    throw CaptureError.displayUnavailable
+                }
+                filter = SCContentFilter(display: display, excludingWindows: excluded)
+                if legacyDisplayPointSize {
+                    nativeSize = CGSize(width: display.width, height: display.height)
+                } else {
+                    let scale = Self.backingScale(forDisplayID: displayID)
+                    nativeSize = CGSize(width: Double(display.width) * scale, height: Double(display.height) * scale)
+                }
+            case .area(let displayID, let localRect):
+                guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+                    throw CaptureError.displayUnavailable
+                }
+                let bounds = CGRect(x: 0, y: 0, width: display.width, height: display.height)
+                let clipped = localRect.standardized.intersection(bounds)
+                guard !clipped.isNull, clipped.width >= 8, clipped.height >= 8 else {
+                    throw RecordingError.invalidConfiguration("框选区域超出屏幕范围或尺寸过小。")
+                }
+                filter = SCContentFilter(display: display, excludingWindows: excluded)
+                sourceRect = clipped
+                let scale = Self.backingScale(forDisplayID: displayID)
+                nativeSize = CGSize(width: clipped.width * scale, height: clipped.height * scale)
+            case .window(let windowID):
+                guard let scWindow = content.windows.first(where: { $0.windowID == windowID }) else {
+                    throw CaptureError.windowUnavailable
+                }
+                filter = SCContentFilter(desktopIndependentWindow: scWindow)
+                let frame = scWindow.frame
+                let scale = Self.backingScale(forWindowFrame: frame)
+                nativeSize = CGSize(width: frame.width * scale, height: frame.height * scale)
+            }
+            let outputSize = legacyDisplayPointSize
+                ? CGSize(width: Int(nativeSize.width.rounded()), height: Int(nativeSize.height.rounded()))
+                : sizeCap.outputPixelSize(for: nativeSize)
+            let outWidth = max(2, Int(outputSize.width.rounded()))
+            let outHeight = max(2, Int(outputSize.height.rounded()))
             let configuration = SCStreamConfiguration()
-            configuration.width = display.width
-            configuration.height = display.height
+            configuration.width = outWidth
+            configuration.height = outHeight
+            if let sourceRect { configuration.sourceRect = sourceRect }
             configuration.pixelFormat = kCVPixelFormatType_32BGRA
             configuration.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
             configuration.queueDepth = 5
-            configuration.showsCursor = true
-            configuration.capturesAudio = format == .mp4 && (audioMode == .system || audioMode == .mix)
+            let needsSystemAudio = format == .mp4 && (audioMode == .system || audioMode == .mix)
+            let useSeparateSystemAudioStream = isWindowTarget && needsSystemAudio
+            configuration.showsCursor = showsCursor
+            configuration.capturesAudio = needsSystemAudio && !useSeparateSystemAudioStream
             configuration.sampleRate = 48_000
             configuration.channelCount = 2
-            sourceSize = CGSize(width: display.width, height: display.height)
+            sourceSize = CGSize(width: outWidth, height: outHeight)
 
             let temporary = FileManager.default.temporaryDirectory
                 .appendingPathComponent("SnapFlow-recording-\(UUID().uuidString).mp4")
             let writer = try VideoFrameWriter(
-                outputURL: temporary, width: display.width, height: display.height, fps: fps,
+                outputURL: temporary, width: outWidth, height: outHeight, fps: fps,
                 audioMode: format == .mp4 ? audioMode : .none
             )
             localWriter = writer
@@ -152,6 +220,40 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
             localStream = stream
             self.stream = stream
             frameSink.set(stream: stream, writer: writer)
+
+            if useSeparateSystemAudioStream {
+                guard let displayID = content.displays.first(where: {
+                    let f = $0.frame
+                    return f.origin == .zero || f.contains(CGPoint(x: 1, y: 1))
+                })?.displayID ?? content.displays.first?.displayID else {
+                    throw CaptureError.displayUnavailable
+                }
+                let resolvedDisplay: SCDisplay? = {
+                    if case .window(let wid) = target, let win = content.windows.first(where: { $0.windowID == wid }) {
+                        let primaryH = NSScreen.screens.first?.frame.height ?? win.frame.height
+                        let cocoa = CGRect(x: win.frame.minX, y: primaryH - win.frame.maxY, width: win.frame.width, height: win.frame.height)
+                        for d in content.displays {
+                            if d.frame.contains(CGPoint(x: cocoa.midX, y: primaryH - cocoa.midY)) { return d }
+                        }
+                    }
+                    return content.displays.first(where: { $0.displayID == displayID })
+                }()
+                guard let resolvedDisplay else { throw CaptureError.displayUnavailable }
+                let audioFilter = SCContentFilter(display: resolvedDisplay, excludingWindows: [])
+                let audioConfig = SCStreamConfiguration()
+                audioConfig.width = 64
+                audioConfig.height = 64
+                audioConfig.minimumFrameInterval = CMTime(value: 1, timescale: 1)
+                audioConfig.showsCursor = false
+                audioConfig.capturesAudio = true
+                audioConfig.sampleRate = 48_000
+                audioConfig.channelCount = 2
+                let audioStream = SCStream(filter: audioFilter, configuration: audioConfig, delegate: self)
+                localAudioStream = audioStream
+                self.systemAudioStream = audioStream
+                try audioStream.addStreamOutput(self, type: .audio, sampleHandlerQueue: callbackQueue)
+                frameSink.setSystemAudioStream(audioStream)
+            }
             if format == .mp4, audioMode == .microphone || audioMode == .mix {
                 let controller = RecordingAudioController()
                 controller.diagnosticInputHandler = diagnosticAudioHandler
@@ -172,6 +274,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
                 try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: callbackQueue)
             }
             try await stream.startCapture()
+            if let localAudioStream { try await localAudioStream.startCapture() }
             try await audioController?.startMicrophone()
             try ensurePreparing(token)
             state = .recording
@@ -186,6 +289,9 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
             }
         } catch {
             try? await localStream?.stopCapture()
+            try? await localAudioStream?.stopCapture()
+            frameSink.setSystemAudioStream(nil)
+            systemAudioStream = nil
             await audioController?.cancel()
             audioController = nil
             await localWriter?.cancel()
@@ -245,6 +351,13 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
                 if streamError == nil { streamError = error }
             }
             do {
+                try await systemAudioStream?.stopCapture()
+            } catch {
+                if streamError == nil { streamError = error }
+            }
+            systemAudioStream = nil
+            frameSink.setSystemAudioStream(nil)
+            do {
                 try await audioController?.stop()
             } catch {
                 if streamError == nil { streamError = error }
@@ -291,6 +404,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
                     audioMode: audioMode.rawValue, hasAudio: audioTrack != nil,
                     audioFrameCount: report.audioFrames,
                     droppedAudioFrames: report.droppedAudioFrames + mixerDroppedAudioFrames,
+                    stoppedEarly: allowsEarlyStop && duration < durationLimit - 1,
                     startedAt: captureStartedAt, endedAt: Date(), audioDuration: audioDuration,
                     firstSamplePTS: report.firstPresentationTime?.seconds,
                     lastSampleEndPTS: report.lastVideoEnd?.seconds
@@ -378,6 +492,8 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
     func cancel() async {
         if state == .idle { return }
         if state == .failed {
+            try? await systemAudioStream?.stopCapture()
+            systemAudioStream = nil
             await audioController?.cancel()
             audioController = nil
             await frameWriter?.cancel()
@@ -401,6 +517,8 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
             limitTask?.cancel()
             limitTask = nil
             try? await stream?.stopCapture()
+            try? await systemAudioStream?.stopCapture()
+            systemAudioStream = nil
             await audioController?.cancel()
             audioController = nil
             await frameWriter?.cancel()
@@ -422,13 +540,16 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
         limitTask?.cancel()
         limitTask = nil
         let streamToCancel = stream
+        let audioStreamToCancel = systemAudioStream
         let writerToCancel = frameWriter
         let temporaryToCancel = temporaryVideoURL
         stream = nil
+        systemAudioStream = nil
         frameWriter = nil
         temporaryVideoURL = nil
         startedAt = nil
         try? await streamToCancel?.stopCapture()
+        try? await audioStreamToCancel?.stopCapture()
         await audioController?.cancel()
         audioController = nil
         await writerToCancel?.cancel()
@@ -477,7 +598,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
             return
         }
         guard state == .recording else { return }
-        if let source, source !== stream { return }
+        if let source, source !== stream, source !== systemAudioStream { return }
         streamError = error
         isRecording = false
         do {
@@ -486,6 +607,28 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
         } catch {
             onAutomaticCompletion?(.failure(error))
         }
+    }
+
+    private static func backingScale(forDisplayID displayID: UInt32) -> CGFloat {
+        NSScreen.screens.first {
+            $0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 == displayID
+        }?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
+    }
+
+    private static func backingScale(forWindowFrame cgFrame: CGRect) -> CGFloat {
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? cgFrame.height
+        let cocoa = CGRect(
+            x: cgFrame.minX,
+            y: primaryHeight - cgFrame.maxY,
+            width: cgFrame.width,
+            height: cgFrame.height
+        )
+        func area(_ rect: CGRect) -> CGFloat {
+            let inter = rect.intersection(cocoa)
+            return inter.isNull ? 0 : inter.width * inter.height
+        }
+        return NSScreen.screens.max { area($0.frame) < area($1.frame) }?.backingScaleFactor
+            ?? NSScreen.main?.backingScaleFactor ?? 2
     }
 
     private func ensurePreparing(_ token: UInt) throws {
@@ -517,6 +660,7 @@ final class ScreenRecorder: NSObject, SCStreamDelegate, SCStreamOutput {
 private final class RecordingFrameSink: @unchecked Sendable {
     private let lock = NSLock()
     private var stream: SCStream?
+    private var systemAudioStream: SCStream?
     private var writer: VideoFrameWriter?
     var audioController: RecordingAudioController?
     var onFailure: ((Error, SCStream) -> Void)?
@@ -528,9 +672,16 @@ private final class RecordingFrameSink: @unchecked Sendable {
         lock.unlock()
     }
 
+    func setSystemAudioStream(_ stream: SCStream?) {
+        lock.lock()
+        self.systemAudioStream = stream
+        lock.unlock()
+    }
+
     func clear() {
         lock.lock()
         stream = nil
+        systemAudioStream = nil
         writer = nil
         audioController = nil
         lock.unlock()
@@ -558,10 +709,11 @@ private final class RecordingFrameSink: @unchecked Sendable {
         let controller = audioController
         let writer = self.writer
         let activeStream = stream
+        let audioStream = systemAudioStream
         lock.unlock()
         if let controller {
             controller.receiveSystem(sampleBuffer)
-        } else if activeStream === source {
+        } else if activeStream != nil, activeStream === source || audioStream === source {
             do {
                 try writer?.appendAudio(sampleBuffer)
             } catch {

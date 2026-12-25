@@ -2,20 +2,22 @@
 
 一款 Mac 原生截图工具，目标是在静态截图工作流中对标 CleanShot X：截图之后立即复制、拖拽、标注和美化，不必先去找文件。
 
-当前公开试用版为 **`v0.3.0-beta.7` 内测版**（Pre-release），不是完整功能平替。代码仓库公开，提供 Mac beta DMG；Apple Developer ID 正式签名和公证仍待补齐。
+当前公开试用版为 **`v0.3.0-beta.8` 内测版**（Pre-release），不是完整功能平替。代码仓库公开（Source-Available），提供 Mac beta DMG；Apple Developer ID 正式签名和公证仍待补齐。
 
 > **许可与内测 / Pro 边界**：本仓库采用根目录 [LICENSE](LICENSE)（专有 **Source-Available** 许可，**源码公开可见但不是 OSI 开源软件**）：官方内测安装包免费下载使用、源码公开可见供审阅与学习，未经版权方书面许可不得以商业方式再分发或二次售卖安装包。GitHub 上的免费内测版继续免费更新、不锁死已下载版本；规划中独立的「Pro 省心版」（官方 Apple Developer ID 公证签名 + 自动更新 + 独占本地高级能力，计划 **¥19/年** 买断当前版 + 1 年更新，**尚未开售、不预售、不收定金**）将另附独立商业 EULA。
 
 `0.3.0-beta.5` 在 `0.3.0-beta.4` 基础上新增「剪贴板表格一键出分带图」：不改写剪贴板、不依赖屏幕录制权限，按 `⌃⌥5` 即可把剪贴板表格渲染为分带可读图，并提供 `table-shot` Agent CLI 子命令。`0.3.0-beta.4` 包含飞书风格框选标注工具条（✓ 鼠标确认）、新设计的应用图标与可切换的 Dock 图标、小图 OCR 增强、多行字体编辑、有声/无声录屏、取消与再次录制、分钟窗口提前停止保留 partial、滚动截图、飞书公开多维表格结构化导出，并提供 Windows 原生里程碑源码。`0.3.0-beta.1` 开发分支的能力与证据作为历史记录保留。Windows 分支的真机结果仍以其自身验收记录为准。
 
-`0.3.0-beta.7`（build 10）重点修复「截微信等跨桌面/被遮挡窗口时界面卡在 Kimi Code、无法切换也截不到」的问题（详见下方「0.3.0-beta.7 内测版新增」）。飞书式长截图（自 `0.3.0-beta.6` 起，本版沿用）：在 `⌃⌥1` 框选工具条直接点击「长截图」按钮（或按 `L`）进入长截图；悬浮控制条常驻「自动滚动 / 手动滚动」分段切换，**自动、手动两种模式随时一键互切且已拼内容保留**——自动模式向下自动滚拼、到底自动完成，手动模式由用户滚鼠标滚轮、程序自动识别拼接并在用户点「✓ 完成」（或按 Enter/Esc）时结束，均弹出 Quick Access 悬浮卡；菜单「滚动截图…」也只需框选一次，不再弹旧窗口重复框选。
+`0.3.0-beta.8`（build 11）同步对齐「纯录屏 + 文字稿」产品语义：像飞书会议「共享」一样点卡片选屏幕或单窗口（单窗口被遮挡也干净）→ 选系统声音开始录 → **不限分钟手动停止** → 在保存卡片本地导出 **M4A** 或确认后转写为 DeepSeek 纯文字 **`.txt`**，并新增「已有视频转文字稿」入口、「语音转写设置」（Keychain 存 Key）与「问题反馈」脱敏预览；CLI 的 `--duration-minutes` 同步放宽为 **1–120 分钟**直接可用，并新增后台单窗口 `record --mode window`、信号优雅停止保存成品与 `transcribe` 原子接口。既有截图、长截图、剪贴板宽表分带、`table-export` 等能力全部保留（详见下方「0.3.0-beta.8 内测版新增」）。定位边界：SnapFlow 只提供原子能力，不内建视频号解析、AI 摘要、自动总结成 Skill 或 Obsidian 写入；上层流程由 Agent 组合专门 Skill 编排。
+
+历史版本：`0.3.0-beta.7`（build 10）重点修复「截微信等跨桌面/被遮挡窗口时界面卡在 Kimi Code、无法切换也截不到」的问题（详见下方「0.3.0-beta.7 内测版新增」）。飞书式长截图（自 `0.3.0-beta.6` 起沿用）：在 `⌃⌥1` 框选工具条点击「长截图」（或按 `L`）进入长截图；悬浮控制条常驻「自动滚动 / 手动滚动」分段切换、随时互切且已拼保留；菜单「滚动截图…」一次框选即可开始。
 
 ## 下载试用（普通用户推荐）
 
 **Mac（Apple Silicon，macOS 14+）**
 
-1. 打开 [0.3.0 Beta 7 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.7)。
-2. 下载 `SnapFlow-0.3.0-beta.7.dmg`（可选下载 `.sha256` 用 `shasum -a 256 -c` 核对完整性）。
+1. 打开 [0.3.0 Beta 8 下载页](https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.8)。
+2. 下载 `SnapFlow-0.3.0-beta.8.dmg`（可选下载 `.sha256` 用 `shasum -a 256 -c` 核对完整性）。
 3. 打开 DMG，把 SnapFlow 拖进“应用程序”文件夹，然后从“应用程序”或“启动台”启动。
 4. 首次启动若提示“无法验证开发者”：在“应用程序”里右键 SnapFlow 选“打开”，在弹窗中再点“打开”（这是 macOS 内置的未公证应用确认方式，无需执行任何终端命令）。
 5. 按 `⌃⌥1` 框选区域，按自己的意愿允许“屏幕录制”权限；框选后可直接用下方工具条标注，再点蓝色「✓ 完成」。
@@ -34,7 +36,7 @@
 - Windows 长截图边界：上限 60 屏 / 120 秒 / 高 32768 像素 / 5000 万像素；选区建议覆盖滚动内容全宽与可视区全高、下沿贴近窗口底部，避开固定顶边线、滚动条与浮层动画；目标程序以管理员身份运行时受系统 UIPI 限制，可切「手动滚动」或以管理员身份运行 SnapFlow。
 - 仍存在的平台差异与未验证项：Windows 为截图后在编辑器标注（选区工具条用于选模式），**不含** Mac 的框选冻结层内联标注工具条、钉图、`.snapflow` 可编辑工程与飞书公开多维表格 `table-export` 整表导出；多显示器/负坐标副屏、非 150% DPI 组合、UIPI 管理员组合仍未充分验证；`doctor` 未在本机重跑 30 分钟录制与完整知识萃取（相关 `reason` 已注明依据）。
 
-Mac 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证；Windows 预览包未做代码签名（按上方 SmartScreen 说明处理）。如果遇到其他安全拦截提示或权限异常，请把完整提示截图和系统版本发到 Issues。
+Mac 内测包未做 Apple Developer ID 公证（本机发布构建使用固定自签名证书 `SnapFlow Local CodeSign` 签名，SHA-1 指纹 `F06E18D882B772F9938A3EAE4D48295344D0F838`；跨机器安装首次按上方右键「打开」处理）；Windows 预览包未做代码签名（按上方 SmartScreen 说明处理）。如果遇到其他安全拦截提示或权限异常，请用 App 内「问题反馈」或把完整提示截图和系统版本发到 Issues。
 
 ## 已实现
 
@@ -56,9 +58,43 @@ Mac 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证；Windows �
 - 美化与导出：裁切、渐变背景、留白、圆角、阴影、PNG/JPEG。
 - `.snapflow` 可编辑项目，可通过 macOS 文件关联重新打开。
 - Vision 本机中英文 OCR；可复制文本，或把图片和 OCR 文本同时放入剪贴板交给 AI。
-- 默认快捷键：区域 `⌃⌥1`、全屏 `⌃⌥2`、窗口 `⌃⌥3`、打开剪贴板图片 `⌃⌥4`、剪贴板表格出分带图 `⌃⌥5`。
+- 默认快捷键：区域 `⌃⌥1`、全屏 `⌃⌥2`、窗口 `⌃⌥3`、打开剪贴板图片 `⌃⌥4`、剪贴板表格出分带图 `⌃⌥5`、录制视频面板 / 录制中停止并保存 `⌃⌥R`。
 - 剪贴板表格一键出图（`0.3.0-beta.5` 起）：按 `⌃⌥5` 或菜单栏「剪贴板表格出分带图」把剪贴板表格渲染成横向分带长图，每个分带自动重复第 1 列作为锚点列；菜单栏「剪贴板表格出整宽图」输出完整一张原宽图。支持网页/飞书/Excel 表格复制的 HTML `<table>`（跳过隐藏表格、隐藏行列与隐藏单元格，保留单元格内换行，按浏览器实际渲染位置对齐 `colspan`/`rowspan`，自动选最大顶层表格、首行作表头）、Markdown 管道表格（支持 `\|` 转义）、TSV 和 CSV（支持引号转义）。要求 2–100 列、至少 1 行非空数据（超过 5000 行截断），缺列自动补空。剪贴板没有图片但识别到表格时，按 `⌃⌥4` 也会自动生成分带图。生成结果进入本地历史并弹出 Quick Access 悬浮卡，可直接复制、另存、编辑或钉图。
 - 内置示例图，未授予截图权限时也能使用编辑器。
+
+## 0.3.0-beta.8 内测版新增
+
+- **选择录制内容面板（GUI 默认主路径）**：菜单栏「录制视频…」或欢迎页主按钮「录制视频 MP4」（快捷键 `⌃⌥R`）打开，替代旧「录制当前显示器…」默认入口（旧参数窗移到菜单「高级录制参数（GIF / 帧率）…」，继续支持 GIF、帧率/宽度微调及旧 `120 秒`/`1 分钟`分段选项，其分钟窗口提前停止仍按旧契约只保留 partial 目录不发布完整文件）。
+  - 顶部「和飞书会议『共享』一样：点卡片选屏幕或窗口」+ 实时搜索框（按标题/App 名过滤）。
+  - 智能推荐条：默认选中当前前台非自身 App 的主窗口（排除 SnapFlow 自身与系统辅助窗），附「恢复推荐」按钮。
+  - 「屏幕」卡片区：每个 `NSScreen` 一张卡（缩略图、物理像素分辨率、「录整个屏幕：上面显示什么录什么」）。
+  - 「窗口」卡片区：候选窗口缩略图、标题、App 名与尺寸；使用 ScreenCaptureKit `SCContentFilter(desktopIndependentWindow:)` 单窗口采集——**只录选中窗口，被其他窗口/弹窗遮挡不录进遮挡物**；副标题如实写明「只录选中的窗口：被盖住也干净，别最小化」（窗口最小化会停画面）。
+  - 「手动框选区域」入口：松手不偷跑，点「✓ 确认开始录制」或按 Enter 才开录，Esc 取消返回。
+  - 底部固定栏（**彻底无分钟时长下拉框**）：声音 `系统声音`（默认）/ `麦克风` / `系统+麦克风` / `静音`（AAC 48 kHz 双声道）；大小 `原始尺寸` / `1080p 上限` / `720p 上限`（等比缩放保持宽高比，原始尺寸按 Retina 物理像素）；鼠标指针开关（默认显示）；保存位置 `~/Movies/SnapFlow/`（自动创建，文件名 `屏幕录制-yyyyMMdd-HHmmss.mp4`，重名 `-2` 递增不覆盖）；蓝色「● 开始录制」与「取消」。
+- **不限分钟与深色悬浮控制舱**：复用加固 `SegmentedRecordingController`（300 秒分段 + 原生合流）与 `ScreenRecorder.allowsEarlyStop`，不点停止就不因分钟数结束（内部防失控安全上限 24 小时，正常 1–2 小时会议不设门槛）。深色实体悬浮控制舱为 `nonactivatingPanel`（不可成为 key/main window、`.statusBar` 层级、`canJoinAllSpaces` 全 Space 可见、切换 App 不隐藏），显示目标名、`HH:mm:ss` 计时、红色「■ 停止并保存」、灰色「取消」（二次确认，确认放弃不发布成品并清理临时分段）。全局 `⌃⌥R` 为 toggle：录制中再按执行「停止并保存」、不开第二个录制。结束后合并为单个 MP4（AAC 48 kHz 双声道），合并成功清理临时分段目录，不在 `~/Movies/SnapFlow/` 留下 `timeline.json` 副文件，并如实给出实际音轨时长/丢帧状态。
+- **系统声音说明（单窗口场景的关键实现）**：macOS 的 `desktopIndependentWindow` 过滤器原生只回传该窗口所属 App 的音频；为了让「系统声音」名副其实（录任何扬声器外放人声都能收到），窗口录制选 `系统声音` 或 `系统+麦克风` 时采用双 `SCStream` 分工——主流出纯窗口画面（`capturesAudio=false`），独立显示过滤器音频流只挂 `.audio` 输出采集**系统全局声音**，送入同一 AAC 写入器或现有混音器，全程 ScreenCaptureKit + AVFoundation 原生，无 ffmpeg。
+- **保存卡片与导出**：显示 `录屏已保存！时长 mm:ss（或 hh:mm:ss）`、分辨率、文件大小、`含声音（模式）/ 静音`、音轨完整性（正常 / 有少量丢帧或缺口）与全路径。按钮：`▶ 播放视频`、`📋 复制视频文件`（`NSPasteboard` 写文件 URL）、`打开所在文件夹`（Finder reveal）、`🎵 导出声音`（`AVAssetExportSession` 本地导出 **M4A**，`AVAssetExportPresetAppleM4A` 优先、passthrough 回退，纯本地零上传零 ffmpeg，界面只写 M4A）、`📝 导出文字稿`。菜单新增「已有视频转文字稿…」，选 `.mp4` 直接打开同一个导出卡片。
+- **DeepSeek ASR 文字稿（严格对齐 Windows 已验证契约）**：
+  - `POST https://api.deepseek.com/v1/tools/asr`，Header `Authorization: Bearer <Key>`，multipart **只有 `file` 字段**（`<段名>.wav`、`Content-Type: audio/wav`），**不传 `model`**；响应 JSON 顶层 `"text"` 字符串（空串算成功）。
+  - 本地用 `AVAssetReader` + `AVAudioConverter` 提取 **16 kHz 单声道 16 位 PCM WAV**（标准 44 字节头），每段 `100` 秒（<120s，约 3.2 MB < 8 MiB）。**`peak < 250` 静音段本地跳过不上传**（写 result marker 记完成）；全静音时给友好提示并本地生成说明性 `.txt`、零上传。
+  - 并发上限 **3**、单段超时 **150 秒**；`429/503/504/408` 与网络异常/超时按 **`{2,5,10}` 秒**退避最多重试 3 次，仍失败记失败段不中断整批。错误中文文案不含 Key：`401/403` Key 无效提示到「语音转写设置」更新、`402` 或含 `Insufficient Balance` 余额不足提示充值、`413` 超 8 MiB、`400` 音频格式不符。
+  - 断点目录 `~/Library/Application Support/SnapFlow/Transcriptions/<job>/`，每段写 `result-%05d.txt` / `failure-%05d.txt` marker；支持「重试未完成段」（读 marker 成功段不重传不重复扣费）与「取消转写」。
+  - Key 存 macOS **Keychain**（`kSecClassGenericPassword`，service `SnapFlow.DeepSeek`），「语音转写设置…」窗口可填写/更新/清除，绝不写明文到 UserDefaults、日志或仓库。
+  - **每次点「导出文字稿」都弹确认框**：显示总时长、段数、参考费用（刊例价 **0.78 元/小时** 估算 `约 ¥X.XX 元`，注明以 DeepSeek 官网实时价格与账户账单为准）与隐私说明（音频段上传到 `api.deepseek.com`，不上传其他文件）；点「确认上传并转写」才发请求，取消零网络零扣费。输出 **UTF-8 无 BOM `.txt`**（`<视频名>-文字稿.txt`，重名 `-文字稿-2.txt`），存视频同一目录，顺序拼接、失败段写 `[第 N 段识别失败：<原因>]`；卡片提供「打开文字稿」「复制文字」。不做 AI 摘要、不写 Obsidian、不后台自动转写。
+- **问题反馈**：欢迎页/菜单「问题反馈」弹出可编辑预览窗口：采集 App 版本与 build、macOS 版本、arm64、物理内存总量与可用量（`ByteCountFormatter` GB）、主屏分辨率与缩放、DeepSeek Key 状态（只写「已配置 / 未配置」布尔）、最近错误摘要（脱敏后 600 字截断）与用户手填一句话。正则脱敏 `sk-[A-Za-z0-9_\-]{6,}` → `sk-***`，`api_key/token/password/authorization` 值替换 `***`；**只有亲手点「复制全部反馈信息」才写剪贴板**，提示去微信按 Ctrl/Cmd+V 发给作者并附一张问题截图；不自动上传、不读录音或文字稿内容。
+- **Agent CLI 原子接口扩展（无 GUI、可外部编排、默认不扣费）**：
+  - `--duration-minutes` 放宽为 **1–120 分钟**直接可用（去掉 `--allow-experimental-duration` 且只能 30 分钟的门槛；该 flag 仍兼容解析但不再设门槛；`--duration` 秒级 1–120 秒兼容且互斥；`--duration-minutes` 只支持 MP4）。
+  - 新增 `record --mode window --window-id <id>`：后台静默录指定窗口 **MP4**（不激活窗口、不切桌面、不抢用户焦点，被遮挡只录该窗口；支持 `--duration` 1–120 秒或 `--duration-minutes` 1–120 分钟）。
+  - CLI `record` 收到 `SIGINT/SIGTERM` 时**优雅停止并保存已录成品 MP4**（退出码 0，`partial:false`、`stoppedEarly:true` 标记提前信号停止），Agent 可用「长上限 + 视频播完发 SIGINT」全自动录制，无需人按停止。
+  - 新增 `transcribe <video.mp4> [--dry-run | --confirm-cost] [--output <txt>] [--overwrite] --json`：不加 `--confirm-cost` 时只返回预算计划 JSON（`dryRun:true, networkUsed:false`，零网络零扣费）；显式加 `--confirm-cost` 才读取钥匙串 Key 转写并输出 `.txt` 与 `segmentCount/completedSegments/failedSegments/skippedSilentSegments/reusedFromCacheSegments/partial` 统计（未配 Key 返回退出码 2 `INVALID_INPUT` 且不联网；全段失败不写 `.txt`）。
+- **本版真机验收摘要（Apple Silicon，macOS 26.7.3；详见 Release 说明）**：
+  - 构建签名：`0.3.0-beta.8`（`CFBundleVersion` = `11`），固定自签名证书 `SnapFlow Local CodeSign`（SHA-1 `F06E18D882B772F9938A3EAE4D48295344D0F838`，与 beta.7 相同 DR），`codesign --verify --deep --strict` 通过。
+  - 真实单窗口遮挡 + 系统人声：目标窗口 `900×620` 点被另一洋红色窗口盖住一半，扬声器循环外放中文 TTS，录到约 63 秒手动停止（跨过 1 分钟无自动停）：MP4 `62.73s`、AAC 48 kHz 双声道音轨 `62.68s`（音画差约 `0.05s`）、`1800×1240`、视频/音频 0 丢帧、非全静音；桌面截图可见约 19.8% 洋红遮挡像素而录制 MP4 抽帧为 0（OCR 仅识别出目标标记 `TARGET-ONLY-MARKER-9527`）；临时分段目录全部清理、无 timeline 副文件。
+  - 该 MP4 导出 M4A 为 `62.68s`（`m4af` AAC 48 kHz 双声道，`afinfo` 与 `ffprobe` 均通过）；本地提取 ASR WAV 经 Python `wave` 核验为 16 kHz 单声道 16 位 PCM 且非静音。
+  - CLI：`record --duration-minutes 2 --audio system` 不带实验标记真跑 `120.10s` 成功（`experimental=false`、`partial=false`）；`record --mode window` 实测有效且帧 OCR 匹配；SIGINT 提前停止实测优雅落盘退出码 0；`transcribe` 预算零网络 / `--confirm-cost` 本地 Mock 上传契约 / 断点重跑零重传 / 静音跳过 / 缺 Key 退出 2 全过；16 条契约用例与 13+ 项既有 smoke 通过。
+  - 未验证项：本机未发现用户 DeepSeek API Key，**真实 Key 云端付费转写未在本机实测**（已用本地 Mock HTTP 服务器完成 11 组契约测试，并在真实请求中偶发验证到 401 中文提示符合预期）；30/60/120 分钟全程未跑满；不做妙记式默认自动云端转写。
+
+- **能力边界原则**：SnapFlow 只提供上述原子能力，**不**把视频号解析/下载、妙记式上层工作流、AI 摘要或「总结成 Skill」塞进 App；上层流程由 Agent 组合专门 Skill（如 `read-wechat-channel-video`、`cangjie-skill`）编排，细节见 `skills/snapflow/SKILL.md`。
 
 ## 0.3.0-beta.7 内测版新增
 
@@ -92,7 +128,7 @@ Mac 内测包采用 ad-hoc 本地签名，尚未完成 Apple 公证；Windows �
 
 ## 明确未包含
 
-公开 `v0.3.0-beta.6` 已包含上述内测能力（含双模式长截图与剪贴板表格分带图，不含飞书 `table-export --layout` 与横向像素拼接）；旧公开版 `v0.3.0-beta.5` 与 `v0.2.0-beta.1` 不含本版双模式长截图交互。当前 Mac 版本仍未包含视频编辑、云分享、团队协作、账号系统和自动更新；Mac 的 Apple Developer ID 正式签名、公证、30 分钟完整录屏验收仍待完成（Windows 侧 30 分钟分段为其自身历史验收结果，本轮未重跑）。Windows 0.3.1 已完成 23H2 单显示器 150% DPI 真机回归，多显示器/非 150% DPI 等组合回归，以及 `.snapflow` 工程、`table-export` 与 Mac 框选内联标注工具条向 Windows 的移植仍待后续。`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
+公开 `v0.3.0-beta.8` 已包含上述 Mac 内测能力（新选择录制面板、不限分钟手动停、单窗口遮挡隔离与全局系统声、M4A 导出、DeepSeek 文字稿、已有视频转文字稿入口、问题反馈，以及 Beta 7/6/5/4 的截图、双模式长截图、剪贴板表格分带图等）；旧公开版（`beta.7` 及更早）不含本版纯录屏面板与文字稿能力。按设计**刻意不包含**在软件本体内的有：视频号链接解析/下载、AI 摘要、自动总结成 Skill、Obsidian 写入、后台自动转写、MP3 导出（只承诺 M4A）。其他尚未包含/完成的：视频编辑、云分享、团队协作、账号系统和自动更新；Apple Developer ID 正式签名与公证；30/60/120 分钟全程录满验收（本次真机实测手动停止跨 1 分钟约 63 秒与 CLI 2 分钟 120 秒跑满）；真实 Key 云端转写（本机有 Key 时按 Release 说明实测范围为准，无 Key 时仅本地 Mock HTTP 全链路验证）；默认的「妙记式免确认自动转写」开关（当前为每次确认费用，Pro 商业化仍按 LICENSE 标注为未开售、不预售、不收定金）。Windows 各预览版的真机范围与能力差异以各自 Release 说明为准；`Resources/BETA-README.txt` 随 DMG 更新，旧公开 Release 的说明保持原样。
 
 ## 构建
 
@@ -139,8 +175,10 @@ open dist/SnapFlow.app
 - `--dry-run` 只验证执行计划，不截图、录屏或写文件；默认拒绝覆盖，只有明确指定 `--overwrite` 才替换输出。`table-export` 例外：输出必须是全新目录，首版不支持 `--overwrite`，dry-run 不访问网络。
 - `table-export` 仅在用户明确要求时访问给定公开链接，输出完整 PNG、CSV、JSON 和附件；任一记录或附件失败都不发布目录。飞书页面内部接口可能变化，连接器失败时应返回错误而不是空白结果。
 - `table-shot` 把表格渲染成 PNG，无需屏幕录制权限、不启动菜单栏或热键、不写剪贴板：必须二选一传 `--clipboard`（显式只读剪贴板表格）或 `--input <UTF-8 文件>`（Markdown / TSV / CSV）。`--layout` 支持 `banded`（默认）、`full`、`both`；`both` 时 `--output` 作路径前缀，写出 `<前缀>-banded.png` 和 `<前缀>-full.png`，否则 `--output` 必须是 `.png` 文件。`--band-width` 为 560–2400 整数，默认 1160。支持 `--dry-run`（只输出计划 JSON，不渲染不写文件）和默认防覆盖（`--overwrite` 才覆盖）。剪贴板或文件里没有表格时返回退出码 2（`INVALID_INPUT`），输入文件不存在返回退出码 4（`NOT_FOUND`），输出已存在返回退出码 6（`OUTPUT_EXISTS`），渲染失败返回退出码 5。
-- `record` 仅在用户明确要求后启动，时长 1–120 秒，输出 `.mp4` 或 `.gif`；帧率 1–30、GIF 宽度 160–1920，默认 12 fps 与 960 像素。CLI 默认 `--audio none`，MP4 可选 `system`、`microphone`、`mix`；GIF 只允许 `none`。麦克风/混音须先在 App 授权，CLI 不弹权限框。
-- `record --duration-minutes N` 只支持 MP4，按 300 秒分段并原生合流，同时输出 `timeline.json`；CLI 系统音频已实测 1 分钟及首个完整 300 秒分段（5 分钟范围）。按用户要求停止 30 分钟长测且未发布完整输出，不宣称 30 分钟全程通过；60/120 分钟不开放。实验标记只允许 30 分钟验收用途，结果带 `experimental:true`。`--duration` 与 `--duration-minutes` 互斥；不提供无限录制。
+- `record` 仅在用户明确要求后启动：`--duration` 为 1–120 秒，默认输出 `.mp4`（`--mode fullscreen` 也支持 `.gif`）；帧率 1–30、GIF 宽度 160–1920，默认 12 fps 与 960 像素。CLI 默认 `--audio none`，MP4 可选 `system`、`microphone`、`mix`；GIF 只允许 `none`。麦克风/混音须先在 App 授权，CLI 不弹权限框。
+- `record --duration-minutes N` 只支持 MP4，`N` 为 **1–120 整数直接可用**（不再要求 `--allow-experimental-duration`；该 flag 仍可传但不构成门槛），按 300 秒分段并原生合流并输出 `timeline.json`（紧凑媒体时间轴，`timeBasis` 为 `capture`）。`--duration` 与 `--duration-minutes` 互斥。本版真机实测 `record --duration-minutes 2 --audio system` 不带实验标记跑满成功（H.264 `120.10s` + AAC `120.06s`，`partial=false`，exit 0）；30/60/120 分钟全程本次未跑满。CLI `record` 不提供无限挂起，但若给定长 `--duration-minutes` 上限，可用 `SIGINT`/`SIGTERM` **优雅停止并保存已录成品**（退出码 0，`partial=false`、`stoppedEarly=true`）。
+- `record --mode window --window-id <id>`（`windowID` 来自 `windows list --json`）：后台静默录制指定窗口 **MP4**（不激活目标窗口、不切桌面、被遮挡仍只录该窗口，最小化会停画面），支持 `--duration` 或 `--duration-minutes`。`--mode area` / `--rect` 在 CLI 仍保持显式 `NOT_IMPLEMENTED` 拒绝、绝不退化为全屏录制（手动框选录屏请用 GUI 面板「手动框选区域」）。
+- `transcribe <video.mp4>` 把已有 `.mp4` 转成 `.txt`：**不加 `--confirm-cost`（或加 `--dry-run`）只输出预算 JSON**（时长、段数、按 0.78 元/小时估算费用，`dryRun:true`、`networkUsed:false`，零网络零扣费）；显式加 `--confirm-cost` 才读取 Key 上传非静音 16 kHz 单声道 WAV 段到 DeepSeek 官方 `api.deepseek.com` 转写并写本地 `.txt`（Key 优先读可选环境变量 `SNAPFLOW_DEEPSEEK_API_KEY` 供脚本/CI 注入，未设则读 App 自己存入钥匙串的 `SnapFlow.DeepSeek` 条目）（默认视频同目录 `<名>-文字稿.txt` 重名递增；`--output` 需 `.txt` 且默认防覆盖）。返回含 `txtPath`、`txtSha256`、`completedSegments`、`failedSegments`、`skippedSilentSegments`、`reusedFromCacheSegments`、`partial`。未配 Key 退出码 2 `INVALID_INPUT` 零网络；全部段失败退出码 5 且不写 `.txt`；部分成功返回退出码 0 但 `partial:true`，需检查 `failedSegments` 并可用同命令重试补传（成功段读 marker 不重传）。
 - `doctor.result.displays` 返回平台显示器 ID、全局物理几何、缩放比例和主屏标记；Mac 使用 CGDisplayID，不能照抄 Windows 的显示器序号。
 - `windows list --json` 自 `0.3.0-beta.7` 起列出所有真实应用主窗口（含当前不在前台、被遮挡或位于其他桌面 Space 的窗口，已过滤系统辅助窗与子进程容器窗）；`capture --mode window --window-id <id>` 会自动激活对应 App 切到窗口所在桌面、置前稳定后截出完整窗口，因此即使目标窗口此刻被 Kimi Code 挡住或在另一桌面也能直接截到。
 - 长截图由用户在 App 界面主动启动（`⌃⌥1` 框选后点工具条「长截图」或按 `L`，或菜单「滚动截图…」后框选并按 Enter/✓）；公开包 `0.3.0-beta.6` 默认在 App 内自动滚动并在到底后自动完成（权限不足时改由用户手动滚轮、程序自动拼接），结果进 Quick Access。面向 Agent 的标准 CLI 子命令仍不提供后台滚动或自动滚屏；`--scroll-capture-run` 等内部诊断参数仅限开发测试，Agent 不应调用它们驱动屏幕滚动。
@@ -159,7 +197,7 @@ open dist/SnapFlow.app
 4. 在 Quick Access 的“更多”菜单中可做 OCR 或“复制给 AI”。
 5. 编辑器中的像素化会进入最终导出像素，但仍建议分享前人工检查敏感信息。
 
-开发源码还可从菜单栏选择“录制当前显示器…”：先选 MP4/GIF、帧率和输出位置，再明确开始、停止或取消。长截图可从 `⌃⌥1` 框选后的工具条「长截图」按钮（或快捷键 `L`）启动，也可从菜单栏选择“滚动截图…”后框选一次并点「长截图」/✓ 或按 Enter；默认自动向下滚动并拼接、滚到底自动完成，完成后弹出右下角 Quick Access 卡片。菜单“录制当前显示器…”与长截图入口不在公开 beta.1 安装包中（公开 `v0.3.0-beta.6` 安装包已包含工具条「长截图」按钮与双模式切换交互，旧公开 `v0.3.0-beta.5` 仍是旧版滚动截图交互）。
+录屏默认从菜单栏「录制视频…」、欢迎页主按钮「录制视频 MP4」或快捷键 `⌃⌥R` 进入新面板：点卡片选屏幕/窗口（或「手动框选区域」确认选区），选声音（默认系统声音）、大小（默认原始尺寸）与鼠标开关后点「● 开始录制」；底部没有分钟下拉框，录制中显示深色非激活悬浮控制舱，点「■ 停止并保存」（或再按 `⌃⌥R`）结束并在保存卡片导出 M4A 或确认后导出文字稿；「取消」需二次确认且不发布成品。需要 GIF 或帧率微调请用菜单「高级录制参数（GIF / 帧率）…」。长截图可从 `⌃⌥1` 框选后的工具条「长截图」按钮（或快捷键 `L`）启动，也可从菜单栏选择「滚动截图…」后框选一次并点「长截图」/✓ 或按 Enter。
 
 权限被拒绝时，可以从菜单栏进入“屏幕录制权限设置…”，或先打开示例图。若系统权限状态发生变化，按 macOS 提示重启应用。
 

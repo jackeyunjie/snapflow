@@ -16,6 +16,30 @@ struct SegmentedRecordingOptions {
     let overwrite: Bool
     var allowsPermissionPrompt = false
     var allowExperimentalDuration = false
+    var captureTarget: ScreenRecordingTarget? = nil
+    var sizeCap: RecordingSizeCap = .original
+    var showsCursor: Bool = true
+    var manualStopPublishesOutput: Bool = false
+    var writeTimelineSidecar: Bool = true
+    var verifyFullDecode: Bool = true
+    var legacyDisplayPointSize: Bool = true
+}
+
+private final class StreamFailureBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Error?
+
+    func set(_ error: Error) {
+        lock.lock()
+        if value == nil { value = error }
+        lock.unlock()
+    }
+
+    func get() -> Error? {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
 }
 
 struct RecordingMergeResult {
@@ -110,20 +134,17 @@ final class SegmentedRecordingController {
     }
 
     private func perform(_ options: SegmentedRecordingOptions) async throws -> RecordingDescriptor {
-        guard options.totalDurationSeconds >= 1, options.totalDurationSeconds <= 7_200,
+        guard options.totalDurationSeconds >= 1, options.totalDurationSeconds <= 86_400,
               options.segmentDurationLimitSeconds >= 1, options.segmentDurationLimitSeconds <= 300 else {
-            throw RecordingError.invalidConfiguration("分段时长必须为 1–120 分钟，单段不超过 300 秒。")
-        }
-        guard options.totalDurationSeconds <= 60 || options.allowExperimentalDuration && options.totalDurationSeconds == 1_800 else {
-            throw CLIError.notImplemented("当前只允许已验证的 1 分钟，或显式标记的 30 分钟验收录制。")
+            throw RecordingError.invalidConfiguration("总时长必须在 1 秒至 24 小时内部安全上限内，单段不超过 300 秒。")
         }
         guard options.outputURL.pathExtension.lowercased() == "mp4" else {
-            throw RecordingError.invalidConfiguration("分钟录制只支持 MP4。")
+            throw RecordingError.invalidConfiguration("分段录制只支持 MP4。")
         }
         let output = options.outputURL
         let timelinePath = RecordingTimelineStore.path(for: output)
         try OutputWriter.preflight(output, overwrite: options.overwrite)
-        if !options.overwrite, FileManager.default.fileExists(atPath: timelinePath.path) {
+        if options.writeTimelineSidecar, !options.overwrite, FileManager.default.fileExists(atPath: timelinePath.path) {
             throw CLIError.outputExists("时间轴已存在：\(timelinePath.path)")
         }
         let parent = output.deletingLastPathComponent()
@@ -148,20 +169,34 @@ final class SegmentedRecordingController {
                 recorder.allowsPermissionPrompt = options.allowsPermissionPrompt
                 recorder.automaticallyStopsAtLimit = false
                 recorder.allowsEarlyStop = true
+                let failureBox = StreamFailureBox()
+                recorder.onAutomaticCompletion = { result in
+                    if case .failure(let error) = result { failureBox.set(error) }
+                }
                 currentRecorder = recorder
+                let target = options.captureTarget ?? .display(displayID: options.displayID)
                 try await recorder.start(
-                    displayID: options.displayID, format: .mp4, fps: options.fps,
+                    target: target, format: .mp4, fps: options.fps,
                     maxWidth: options.maxWidth, audioMode: options.audioMode,
-                    durationLimit: TimeInterval(duration), outputURL: segmentURL, overwrite: false
+                    durationLimit: TimeInterval(duration), outputURL: segmentURL, overwrite: false,
+                    sizeCap: options.sizeCap, showsCursor: options.showsCursor,
+                    legacyDisplayPointSize: options.legacyDisplayPointSize
                 )
                 try ensureNotCancelled()
-                let reachedLimit = try await wait(for: duration, recorder: recorder)
+                let reachedLimit = try await wait(for: duration, recorder: recorder, failureBox: failureBox)
                 if cancelled {
                     await recorder.cancel()
                     currentRecorder = nil
                     throw RecordingError.cancelled
                 }
-                let segment = try await recorder.stop()
+                let segment: RecordingDescriptor
+                do {
+                    segment = try await recorder.stop()
+                } catch RecordingError.noFrames where stopRequested && options.manualStopPublishesOutput {
+                    await recorder.cancel()
+                    currentRecorder = nil
+                    break
+                }
                 try ensureNotCancelled()
                 currentRecorder = nil
                 let completed = RecordingContract.isCompleteSegment(
@@ -202,7 +237,52 @@ final class SegmentedRecordingController {
             let merged = try await merge(timeline.segments, in: work, audioMode: options.audioMode)
             let temporary = merged.url
             try ensureNotCancelled()
-            let inspection = try await inspect(temporary, audioMode: options.audioMode)
+            let inspection = try await inspect(temporary, audioMode: options.audioMode, verifyFullDecode: options.verifyFullDecode)
+            if options.manualStopPublishesOutput {
+                timeline.actualDurationSeconds = inspection.duration
+                timeline.hasAudio = inspection.hasAudio
+                timeline.outputSHA256 = try digest(temporary)
+                timeline.exportMode = merged.mode
+                timeline.partial = false
+                timeline.stoppedEarly = stopRequested
+                let audioTolerance = max(0.5, 3.0 / Double(options.fps))
+                let audioCoverageOK = options.audioMode == .none || inspection.hasAudio &&
+                    inspection.audioEnd + audioTolerance >= inspection.duration
+                if !audioCoverageOK {
+                    timeline.warnings.append("音轨终点 \(String(format: "%.3f", inspection.audioEnd)) 秒早于视频终点 \(String(format: "%.3f", inspection.duration)) 秒，音轨有少量缺失。")
+                }
+                if options.allowExperimentalDuration == false { timeline.experimental = false }
+                let publishTimeline = makePublishTimeline(timeline)
+                try RecordingTimelineStore.save(publishTimeline, to: work.appendingPathComponent("publish-timeline.json"))
+                try ensureNotCancelled()
+                let discardSidecar = work.appendingPathComponent("discard-sidecar.json")
+                publication = try commit(
+                    temporary, timelineSource: work.appendingPathComponent("publish-timeline.json"),
+                    output: output,
+                    timelinePath: options.writeTimelineSidecar ? timelinePath : discardSidecar,
+                    overwrite: options.overwrite
+                )
+                try? FileManager.default.removeItem(at: work)
+                return RecordingDescriptor(
+                    path: output.path, format: "mp4",
+                    bytes: (try FileManager.default.attributesOfItem(atPath: output.path)[.size] as? NSNumber)?.intValue ?? 0,
+                    pixelWidth: timeline.segments[0].pixelWidth, pixelHeight: timeline.segments[0].pixelHeight,
+                    duration: inspection.duration,
+                    frameCount: timeline.segments.reduce(0) { $0 + $1.frameCount },
+                    droppedFrames: timeline.segments.reduce(0) { $0 + $1.droppedFrames },
+                    sha256: timeline.outputSHA256 ?? "", audioMode: options.audioMode.rawValue,
+                    hasAudio: inspection.hasAudio,
+                    audioFrameCount: timeline.segments.reduce(0) { $0 + $1.audioFrameCount },
+                    droppedAudioFrames: timeline.segments.reduce(0) { $0 + $1.droppedAudioFrames },
+                    partial: false, stoppedEarly: timeline.stoppedEarly,
+                    startedAt: timeline.segments.first?.startedAt, endedAt: timeline.segments.last?.endedAt,
+                    audioDuration: inspection.audioDuration,
+                    timelinePath: options.writeTimelineSidecar ? timelinePath.path : nil,
+                    firstSamplePTS: timeline.segments.first?.firstSamplePTS,
+                    lastSampleEndPTS: timeline.segments.last?.lastSampleEndPTS,
+                    experimental: options.allowExperimentalDuration
+                )
+            }
             let tolerance = max(1 / Double(options.fps), 0.05)
             let audioComplete = options.audioMode == .none || inspection.hasAudio &&
                 RecordingContract.hasCompleteAudioCoverage(videoDuration: inspection.duration, audioEnd: inspection.audioEnd, fps: options.fps)
@@ -272,12 +352,17 @@ final class SegmentedRecordingController {
         if cancelled || Task.isCancelled { throw RecordingError.cancelled }
     }
 
-    private func wait(for duration: Int, recorder: ScreenRecorder) async throws -> Bool {
+    private func wait(for duration: Int, recorder: ScreenRecorder, failureBox: StreamFailureBox) async throws -> Bool {
         let deadline = Date().addingTimeInterval(TimeInterval(duration))
         while Date() < deadline, !stopRequested, !cancelled {
+            if let error = failureBox.get() { throw error }
             if let error = recorder.terminalError { throw error }
+            if !recorder.isRecording {
+                throw failureBox.get() ?? recorder.terminalError ?? RecordingError.encodingFailed("录制画面流提前结束。")
+            }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
+        if let error = failureBox.get() { throw error }
         if let error = recorder.terminalError { throw error }
         return Date() >= deadline && !stopRequested && !cancelled
     }
@@ -335,7 +420,7 @@ final class SegmentedRecordingController {
         try ensureNotCancelled()
     }
 
-    func inspect(_ url: URL, audioMode: RecordingAudioMode) async throws -> (duration: Double, audioDuration: Double, hasAudio: Bool, audioEnd: Double) {
+    func inspect(_ url: URL, audioMode: RecordingAudioMode, verifyFullDecode: Bool = true) async throws -> (duration: Double, audioDuration: Double, hasAudio: Bool, audioEnd: Double) {
         let asset = AVURLAsset(url: url)
         let duration = try await asset.load(.duration).seconds
         guard duration.isFinite, duration > 0 else { throw RecordingError.encodingFailed("合流视频时长无效。") }
@@ -364,7 +449,7 @@ final class SegmentedRecordingController {
                 }
             }
         }
-        try await decodeFully(url: url)
+        if verifyFullDecode { try await decodeFully(url: url) }
         let audioTimeRange = try await audioTracks.first?.load(.timeRange)
         let audioDuration = audioTimeRange?.duration.seconds ?? 0
         let audioEnd = audioTimeRange.map { CMTimeRangeGetEnd($0).seconds } ?? 0

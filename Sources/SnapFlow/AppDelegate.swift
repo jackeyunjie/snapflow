@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var editors: [EditorWindowController] = []
     private var pins: [PinWindowController] = []
     private var recording: RecordingWindowController?
+    private lazy var recordingCoordinator = RecordingSessionCoordinator()
     private var scrolling: ScrollCaptureController?
     private var dockIconMenuItem: NSMenuItem?
     private let dockIconDefaultsKey = "snapflow.showDockIcon"
@@ -26,6 +27,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         configureCapture()
         configureMenuBar()
         applyDockIconPreference()
+        recordingCoordinator.onShowError = { [weak self] error in self?.showError(error) }
+        if !isDiagnosticLaunch {
+            NonSelfFrontmostTracker.shared.start()
+        }
         if !isDiagnosticLaunch {
             registerHotKeys()
         }
@@ -121,7 +126,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("打开剪贴板图片", action: #selector(openClipboard), key: "4"))
         menu.addItem(menuItem("剪贴板表格出分带图", action: #selector(tableFromClipboardBanded), key: "5"))
         menu.addItem(menuItem("剪贴板表格出整宽图", action: #selector(tableFromClipboardFull), key: ""))
-        menu.addItem(menuItem("录制当前显示器…", action: #selector(recordScreen), key: ""))
+        let recordItem = menuItem("录制视频…  ⌃⌥R", action: #selector(recordScreen), key: "")
+        recordItem.keyEquivalent = ""
+        menu.addItem(recordItem)
+        menu.addItem(menuItem("高级录制参数（GIF / 帧率）…", action: #selector(recordAdvancedSettings), key: ""))
+        menu.addItem(menuItem("已有视频转文字稿…", action: #selector(openExistingVideoTranscript), key: ""))
+        menu.addItem(menuItem("语音转写设置…", action: #selector(openTranscriptionSettings), key: ""))
         menu.addItem(menuItem("滚动截图…", action: #selector(captureScrolling), key: ""))
         menu.addItem(.separator())
         menu.addItem(menuItem("截图历史", action: #selector(showHistoryAction), key: ""))
@@ -129,6 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(menuItem("使用示例图", action: #selector(openSampleAction), key: ""))
         menu.addItem(.separator())
         menu.addItem(menuItem("使用指南", action: #selector(showWelcomeAction), key: ""))
+        menu.addItem(menuItem("问题反馈", action: #selector(openFeedback), key: ""))
         let dockItem = menuItem("在程序坞显示图标", action: #selector(toggleDockIcon), key: "")
         dockItem.keyEquivalent = ""
         dockItem.state = (UserDefaults.standard.object(forKey: dockIconDefaultsKey) as? Bool ?? true) ? .on : .off
@@ -170,6 +181,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editMenu.addItem(editItem("拷贝", selector: "copy:", key: "c", modifiers: [.command]))
         editMenu.addItem(editItem("粘贴", selector: "paste:", key: "v", modifiers: [.command]))
         editMenu.addItem(editItem("全选", selector: "selectAll:", key: "a", modifiers: [.command]))
+
+        let recordMenuItem = NSMenuItem()
+        mainMenu.addItem(recordMenuItem)
+        let recordMenu = NSMenu(title: "录制")
+        recordMenuItem.submenu = recordMenu
+        recordMenu.addItem(menuItem("录制视频…", action: #selector(recordScreen), key: ""))
+        recordMenu.addItem(menuItem("高级录制参数（GIF / 帧率）…", action: #selector(recordAdvancedSettings), key: ""))
+        recordMenu.addItem(menuItem("已有视频转文字稿…", action: #selector(openExistingVideoTranscript), key: ""))
+        recordMenu.addItem(.separator())
+        recordMenu.addItem(menuItem("语音转写设置…", action: #selector(openTranscriptionSettings), key: ""))
+        recordMenu.addItem(menuItem("问题反馈", action: #selector(openFeedback), key: ""))
 
         NSApp.mainMenu = mainMenu
     }
@@ -222,6 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         register(3, UInt32(kVK_ANSI_3), "窗口截图") { [weak self] in self?.captureWindow() }
         register(4, UInt32(kVK_ANSI_4), "打开剪贴板图片") { [weak self] in self?.openClipboard() }
         register(5, UInt32(kVK_ANSI_5), "剪贴板表格出分带图") { [weak self] in self?.tableFromClipboardBanded() }
+        register(6, UInt32(kVK_ANSI_R), "录制视频…") { [weak self] in self?.recordingCoordinator.toggleFromHotKey() }
         if !failed.isEmpty {
             showError(CaptureError.captureFailed("这些全局快捷键未能注册：\(failed.joined(separator: "、"))。请改用菜单栏，或检查快捷键冲突。"))
         }
@@ -242,6 +265,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func showHistoryAction() { showHistory() }
     @objc private func recordScreen() {
         quickAccess.close()
+        recordingCoordinator.presentPicker()
+    }
+
+    @objc private func recordAdvancedSettings() {
+        quickAccess.close()
         if let recording {
             recording.present()
             return
@@ -250,6 +278,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.onClose = { [weak self] in self?.recording = nil }
         recording = controller
         controller.present()
+    }
+
+    @objc private func openExistingVideoTranscript() {
+        quickAccess.close()
+        recordingCoordinator.presentOpenPanelForExistingVideo()
+    }
+
+    @objc private func openTranscriptionSettings() {
+        recordingCoordinator.presentTranscriptionSettings()
+    }
+
+    @objc private func openFeedback() {
+        recordingCoordinator.presentFeedback()
+    }
+
+    func diagnosticMenuTitles() -> [String] {
+        statusItem?.menu?.items.map(\.title) ?? []
+    }
+
+    func diagnosticShowPickerForSmoke(activate: Bool = false) -> RecordingPickerWindowController {
+        recordingCoordinator.presentPicker(activate: activate)
+        return NSApp.windows.compactMap { $0.windowController as? RecordingPickerWindowController }.first!
+    }
+
+    func diagnosticToggleRecordForSmoke() {
+        recordingCoordinator.toggleFromHotKey()
+    }
+
+    func diagnosticCoordinatorForSmoke() -> RecordingSessionCoordinator {
+        recordingCoordinator
     }
     @objc func captureScrolling() {
         startScrolling()
@@ -304,6 +362,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onHistory: { [weak self] in
                 self?.welcome?.close()
                 self?.showHistory()
+            },
+            onRecord: { [weak self] in
+                self?.welcome?.close()
+                self?.recordScreen()
+            },
+            onTranscriptExisting: { [weak self] in
+                self?.recordingCoordinator.presentOpenPanelForExistingVideo()
+            },
+            onSettings: { [weak self] in
+                self?.recordingCoordinator.presentTranscriptionSettings()
+            },
+            onFeedback: { [weak self] in
+                self?.recordingCoordinator.presentFeedback()
             }
         )
         welcome = controller
@@ -414,6 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showError(_ error: Error) {
+        RuntimeErrorLog.record(error)
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "瞬图需要处理一个问题"

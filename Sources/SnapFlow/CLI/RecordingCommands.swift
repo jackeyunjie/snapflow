@@ -11,6 +11,24 @@ struct CLIRecordingPlan: Encodable {
     let outputPath: String
     let format: String
     let audioMode: String
+    let windowID: UInt32?
+}
+
+private final class SignalStopFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var marked = false
+
+    func mark() {
+        lock.lock()
+        marked = true
+        lock.unlock()
+    }
+
+    var isMarked: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return marked
+    }
 }
 
 @MainActor
@@ -42,9 +60,18 @@ enum AgentRecordingCommands {
             throw CLIError.notImplemented("record --rect 尚未完成真实区域录制验收；不会退化为全屏录制。")
         }
         let mode = arguments.options["--mode"] ?? "fullscreen"
-        guard mode == "fullscreen" else {
+        guard mode == "fullscreen" || mode == "window" else {
             if mode == "area" { throw CLIError.notImplemented("record --mode area 尚未实现。") }
-            throw CLIError.invalidInput("record --mode 只支持 fullscreen。")
+            throw CLIError.invalidInput("record --mode 只支持 fullscreen 或 window。")
+        }
+        let windowID: UInt32?
+        if mode == "window" {
+            guard let text = arguments.options["--window-id"], let wid = UInt32(text), wid > 0 else {
+                throw CLIError.invalidInput("record --mode window 必须提供 --window-id <正整数>（先用 windows list --json 获取）。")
+            }
+            windowID = wid
+        } else {
+            windowID = nil
         }
         let output = OutputWriter.url(for: try arguments.requireOption("--output"))
         guard let inferredFormat = RecordingFormat(rawValue: output.pathExtension.lowercased()) else {
@@ -83,6 +110,9 @@ enum AgentRecordingCommands {
         let minutes = try arguments.options["--duration-minutes"].map {
             try integer($0, name: "--duration-minutes", range: 1...120)
         }
+        if mode == "window", format != .mp4 {
+            throw CLIError.invalidInput("record --mode window 只支持 MP4 输出。")
+        }
         if minutes != nil {
             guard arguments.options["--duration"] == nil else {
                 throw CLIError.invalidInput("--duration 与 --duration-minutes 不能同时使用。")
@@ -111,40 +141,57 @@ enum AgentRecordingCommands {
             }
             displayID = id
         }
-        if let minutes, minutes > 1, !arguments.flags.contains("--allow-experimental-duration") || minutes != 30 {
-            throw CLIError.notImplemented("超过 1 分钟只允许显式标记的 30 分钟验收录制；60/120 分钟尚未开放。")
-        }
         if arguments.dryRun {
             CLIOutput.success(command: "record", result: CLIRecordingPlan(
-                dryRun: true, mode: "fullscreen", displayID: displayID,
+                dryRun: true, mode: mode, displayID: displayID,
                 duration: duration, durationMinutes: minutes,
                 fps: fps, maxWidth: width, outputPath: output.path,
-                format: format.rawValue, audioMode: audioMode.rawValue
+                format: format.rawValue, audioMode: audioMode.rawValue, windowID: windowID
             ))
         }
         if minutes != nil {
             let controller = SegmentedRecordingController()
-            let signalScope = RecordingSignalScope { await controller.cancel() }
-            let descriptor = try await controller.record(options: SegmentedRecordingOptions(
+            let signalScope = RecordingSignalScope { await controller.stop() }
+            var options = SegmentedRecordingOptions(
                 displayID: displayID, totalDurationSeconds: Int(duration.rounded()),
                 fps: fps, maxWidth: width, audioMode: audioMode,
                 outputURL: output, overwrite: arguments.overwrite,
                 allowExperimentalDuration: arguments.flags.contains("--allow-experimental-duration")
-            ))
+            )
+            options.manualStopPublishesOutput = true
+            if let windowID {
+                options.captureTarget = .window(windowID: windowID)
+                options.legacyDisplayPointSize = false
+            }
+            let descriptor = try await controller.record(options: options)
             withExtendedLifetime(signalScope) {}
             CLIOutput.success(command: "record", result: descriptor)
         }
         let recorder = ScreenRecorder()
-        let signalScope = RecordingSignalScope { await recorder.cancel() }
+        let stopSignal = SignalStopFlag()
+        let signalScope = RecordingSignalScope {
+            stopSignal.mark()
+            _ = try? await recorder.stop()
+        }
         recorder.allowsPermissionPrompt = false
         recorder.automaticallyStopsAtLimit = false
-        try await recorder.start(
-            displayID: displayID, format: format, fps: fps, maxWidth: width,
-            audioMode: audioMode, durationLimit: duration,
-            outputURL: output, overwrite: arguments.overwrite
-        )
+        recorder.allowsEarlyStop = true
+        if let windowID {
+            try await recorder.start(
+                target: .window(windowID: windowID), format: format, fps: fps, maxWidth: width,
+                audioMode: audioMode, durationLimit: duration, outputURL: output,
+                overwrite: arguments.overwrite, sizeCap: .original, showsCursor: true,
+                legacyDisplayPointSize: false
+            )
+        } else {
+            try await recorder.start(
+                displayID: displayID, format: format, fps: fps, maxWidth: width,
+                audioMode: audioMode, durationLimit: duration,
+                outputURL: output, overwrite: arguments.overwrite
+            )
+        }
         do {
-            try await waitForDuration(duration, recorder: recorder)
+            try await waitForCLIPreStop(duration, recorder: recorder, stopSignal: stopSignal)
             let descriptor = try await recorder.stop()
             withExtendedLifetime((recorder, signalScope)) {}
             CLIOutput.success(command: "record", result: descriptor)
@@ -152,6 +199,18 @@ enum AgentRecordingCommands {
             await recorder.cancel()
             throw error
         }
+    }
+
+    private static func waitForCLIPreStop(_ duration: Double, recorder: ScreenRecorder, stopSignal: SignalStopFlag) async throws {
+        let deadline = Date().addingTimeInterval(duration)
+        while Date() < deadline {
+            if stopSignal.isMarked { return }
+            if let error = recorder.terminalError { throw error }
+            if !recorder.isRecording { return }
+            let interval = min(0.05, max(0.01, deadline.timeIntervalSinceNow))
+            try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+        }
+        if let error = recorder.terminalError { throw error }
     }
 
     static func waitForDuration(_ duration: Double, recorder: ScreenRecorder) async throws {

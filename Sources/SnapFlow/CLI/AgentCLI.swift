@@ -11,7 +11,7 @@ struct CLIArguments {
 
     static func parse(_ arguments: [String]) throws -> CLIArguments {
         let valueOptions: Set<String> = ["--mode", "--window-id", "--display", "--rect", "--output", "--operations", "--image", "--duration", "--duration-minutes", "--fps", "--width", "--max-width", "--format", "--audio", "--layout", "--band-width", "--input"]
-        let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--allow-experimental-duration", "--help", "--version", "--clipboard"]
+        let flagOptions: Set<String> = ["--json", "--dry-run", "--overwrite", "--non-interactive", "--allow-experimental-duration", "--help", "--version", "--clipboard", "--confirm-cost"]
         var positionals: [String] = []
         var options: [String: String] = [:]
         var flags = Set<String>()
@@ -86,7 +86,7 @@ struct HistoryResult: Encodable {
 
 enum AgentCLI {
     static let version = "0.3.0"
-    private static let commands: Set<String> = ["doctor", "windows", "capture", "record", "ocr", "edit", "history", "table-export", "table-shot", "help", "version"]
+    private static let commands: Set<String> = ["doctor", "windows", "capture", "record", "transcribe", "ocr", "edit", "history", "table-export", "table-shot", "help", "version"]
 
     static func handles(_ arguments: [String]) -> Bool {
         let arguments = Array(arguments.dropFirst())
@@ -102,7 +102,8 @@ enum AgentCLI {
     private static let legacyDiagnostics: Set<String> = [
         "--render-sample", "--list-windows", "--ocr-sample", "--ocr-small-smoke", "--project-smoke", "--safety-smoke",
         "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke", "--text-smoke",
-        "--gif-smoke", "--recording-writer-smoke", "--audio-writer-smoke", "--audio-mixer-smoke", "--audio-correctness-smoke", "--audio-timestamp-smoke", "--microphone-lifecycle-smoke", "--segmented-recording-smoke", "--segmented-export-smoke", "--segmented-early-stop-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke", "--table-shot-smoke", "--region-crop-smoke", "--scroll-capture-run", "--selection-scroll-toolbar-smoke", "--window-switch-smoke"
+        "--gif-smoke", "--recording-writer-smoke", "--audio-writer-smoke", "--audio-mixer-smoke", "--audio-correctness-smoke", "--audio-timestamp-smoke", "--microphone-lifecycle-smoke", "--segmented-recording-smoke", "--segmented-export-smoke", "--segmented-early-stop-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke", "--table-shot-smoke", "--region-crop-smoke", "--scroll-capture-run", "--selection-scroll-toolbar-smoke", "--window-switch-smoke",
+        "--asr-smoke", "--feedback-smoke", "--export-audio-smoke", "--recording-ui-smoke", "--occlusion-record-smoke", "--fixture-window", "--ui-session-e2e-smoke"
     ]
 
     static func run(_ arguments: [String]) {
@@ -159,6 +160,8 @@ enum AgentCLI {
             try await AgentCaptureCommands.capture(arguments)
         case "record":
             try await AgentRecordingCommands.record(arguments)
+        case "transcribe":
+            try await AgentTranscribeCommands.transcribe(arguments)
         case "ocr":
             try await AgentImageCommands.ocr(arguments)
         case "edit":
@@ -191,7 +194,7 @@ enum AgentCLI {
             networkRequired: false,
             offlineCapable: true,
             missingSetup: missing,
-            notes: ["doctor 不请求权限、不访问网络", "截图、固定时长录屏与 OCR 在本机执行"]
+            notes: ["doctor 不请求权限、不访问网络", "截图、录屏、表格出图与 OCR 在本机执行"]
         )
     }
 
@@ -243,6 +246,8 @@ enum AgentCLI {
       snapflow capture --mode area --display <display-id> --rect <x,y,w,h> --output <png> --json
       snapflow record --mode fullscreen --display <id> --duration <1...120> --output <mp4|gif> [--audio none|system|microphone|mix] [--fps 1...30 --max-width 160...1920] --json
       snapflow record --mode fullscreen --duration-minutes <1...120> --audio none|system|microphone|mix --output <mp4> --json
+      snapflow record --mode window --window-id <id> (--duration <1...120> | --duration-minutes <1...120>) --audio system --output <mp4> --json
+      snapflow transcribe <video.mp4> [--dry-run | --confirm-cost] [--output <txt>] [--overwrite] --json
       snapflow ocr <image> --json
       snapflow edit <image|snapflow> --operations <json> --output <png|jpg> --json
       snapflow history --json
@@ -259,9 +264,9 @@ enum AgentCLI {
 
     坐标：capture 的显示器选区沿用逻辑点；编辑操作使用图像像素，均为顶部原点。
     doctor.displays 提供平台显示器 ID、全局物理几何和缩放比例。
-    CLI 默认静音；麦克风/混音需要先在 App 中授权，CLI 不弹权限框。GIF 永远无声。
-    分钟录制每 300 秒分段并生成 <名称>.timeline.json；60/120 分钟能力须以实际验收为准。
-    超过 1 分钟的实验验收需显式加 --allow-experimental-duration；普通菜单暂不开放更长时长。
+    CLI 默认静音；麦克风/混音需要先在 App 中授权，CLI 不弹权限框。GIF 永远无声。record --mode window 后台静默录指定窗口（被遮挡仍干净、不激活窗口、别最小化），只支持 MP4。
+    分钟录制 1–120 分钟直接可用，每 300 秒分段并生成 <名称>.timeline.json；GUI 录制视频默认不限分钟、手动停止保存。
+    transcribe 默认只返回时长/段数/0.78 元/小时费用估算 JSON（零网络零扣费），只有显式加 --confirm-cost 才把 16kHz 单声道 WAV 段上传到 DeepSeek 官方 api.deepseek.com 转写并在本地生成 .txt；Key 读自 App 钥匙串，CLI 不自动弹窗。
     CLI 不上传、不删除、不发消息、从不写剪贴板；仅 table-shot 显式加 --clipboard 时只读剪贴板表格，其余命令不读剪贴板。缺权限时返回 PERMISSION_REQUIRED。
     table-shot 把表格文本或剪贴板表格渲染成分带可读图（默认）或整宽原图，无需屏幕录制权限；--layout both 输出 <前缀>-banded.png 与 <前缀>-full.png。
     高级编辑通过 --operations 的 JSON 文件提供，这是确定性原始操作入口。

@@ -68,10 +68,10 @@
       "result": {"maxWidth": 960}
     },
     {
-      "name": "experimental-duration-requires-opt-in",
+      "name": "duration-minutes-2-direct",
       "arguments": ["record", "--duration-minutes", "2", "--output", "long.mp4", "--dry-run", "--json"],
-      "exitCode": 2,
-      "errorCode": "NOT_IMPLEMENTED"
+      "exitCode": 0,
+      "result": {"duration": 120, "durationMinutes": 2, "format": "mp4"}
     },
     {
       "name": "duration-arguments-are-exclusive",
@@ -80,10 +80,28 @@
       "errorCode": "INVALID_INPUT"
     },
     {
-      "name": "experimental-over-thirty-minutes-rejected",
-      "arguments": ["record", "--duration-minutes", "120", "--allow-experimental-duration", "--output", "long.mp4", "--dry-run", "--json"],
+      "name": "duration-minutes-120-direct",
+      "arguments": ["record", "--duration-minutes", "120", "--output", "long.mp4", "--dry-run", "--json"],
+      "exitCode": 0,
+      "result": {"duration": 7200, "durationMinutes": 120}
+    },
+    {
+      "name": "duration-minutes-0-rejected",
+      "arguments": ["record", "--duration-minutes", "0", "--output", "zero.mp4", "--dry-run", "--json"],
       "exitCode": 2,
-      "errorCode": "NOT_IMPLEMENTED"
+      "errorCode": "INVALID_INPUT"
+    },
+    {
+      "name": "duration-minutes-121-rejected",
+      "arguments": ["record", "--duration-minutes", "121", "--output", "too-long.mp4", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "INVALID_INPUT"
+    },
+    {
+      "name": "duration-minutes-gif-rejected",
+      "arguments": ["record", "--duration-minutes", "5", "--output", "long.gif", "--dry-run", "--json"],
+      "exitCode": 2,
+      "errorCode": "INVALID_INPUT"
     },
     {
       "name": "doctor-displays",
