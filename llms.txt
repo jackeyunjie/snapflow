@@ -4,10 +4,14 @@
 
 ## 官方下载与仓库（全部为真实公开链接）
 
-- Mac 当前公开内测版 `v0.3.0-beta.7` 下载页: https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.7
-- Mac DMG 直链（约 2.45 MB（2,451,637 字节），Apple Silicon M 系列 + macOS 14+，ad-hoc 未公证，首次右键打开）: https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-beta.7/SnapFlow-0.3.0-beta.7.dmg
-- Mac DMG SHA256: `103e26a444d56492625fe39d8845ef5c70a35ed76ef2ebcda08889d1c30be068`
-- Mac `0.3.0-beta.7` 窗口/跨桌面截图契约：窗口列表 `windows list` 与 `⌃⌥3` 面板包含所有真实应用主窗口（含其他 Space/被遮挡窗口）；`capture --mode window --window-id <id>` 自动激活目标 App 切到窗口所在桌面、置前稳定后整屏直抓按最新窗口框裁剪（兼容微信多面板窗口）。区域截图开始后支持 `Ctrl+←/→` 切桌面自动刷新背景、单击窗口吸附、`Tab` 切窗口、`W` 打开跨桌面窗口选择器。
+- Mac 当前公开内测版 `v0.3.0-beta.8`（build 11）下载页: https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.0-beta.8
+- Mac DMG 直链（约 3.66 MB（3,655,335 字节），Apple Silicon M 系列 + macOS 14+，本地自签名未 Apple 公证，首次右键打开）: https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-beta.8/SnapFlow-0.3.0-beta.8.dmg
+- Mac DMG `.sha256` 链接: https://github.com/jackeyunjie/snapflow/releases/download/v0.3.0-beta.8/SnapFlow-0.3.0-beta.8.dmg.sha256
+- Mac DMG SHA256: `accee340b8993abe865c7f4f22cca2f9485a89b2454161cedf2d56a13eb3df95`
+- Mac `0.3.0-beta.8` 纯录屏与文字稿：菜单「录制视频…」/ 欢迎页「录制视频 MP4」/ 快捷键 `⌃⌥R` 打开选择面板（像飞书共享一样点卡片选屏幕或单窗口，实时搜索、智能推荐与恢复推荐、手动框选松手不偷跑需确认才开录、底部无分钟下拉框）。声音默认系统声音（可选麦克风/系统+麦克风/静音，AAC 48 kHz 双声道；单窗口的「系统声音」通过独立音频流采集系统全局声音），大小原始尺寸/1080p/720p 等比上限，鼠标开关默认开。用户不点停止不因分钟数结束（300s 分段原生合流，24h 内部安全上限），深色非激活全 Space 悬浮控制舱（HH:mm:ss 计时、「■ 停止并保存」、取消二次确认放弃不发布），⌃⌥R 录制中再按即停止并保存不开第二录制。输出到 ~/Movies/SnapFlow/屏幕录制-yyyyMMdd-HHmmss.mp4（重名 -2 不覆盖），清理临时分段不留 timeline 副文件。
+- 保存卡片与文字稿契约：显示时长/分辨率/大小/含声音模式/音轨完整性/全路径；按钮含播放、复制视频文件（文件 URL）、打开所在文件夹、「🎵 导出声音」（AVAssetExportSession 本地导出 M4A，零上传无 ffmpeg 依赖，不承诺 MP3）、「📝 导出文字稿」；菜单「已有视频转文字稿…」选已有 .mp4 打开同一卡片。DeepSeek ASR：Key 只存钥匙串（`语音转写设置…` 管理）；每次点「导出文字稿」弹确认框（总时长、100s 段数、按 0.78 元/小时估算约 ¥X.XX 元并注明以官网与账单为准、隐私说明仅传音频段到 api.deepseek.com），点「确认上传并转写」才发请求，取消零网络；POST https://api.deepseek.com/v1/tools/asr，multipart 仅 file 字段（<段名>.wav、audio/wav）不传 model；本地 AVAssetReader+AVAudioConverter 提取 16kHz 单声道 16 位 PCM WAV，peak<250 静音本地跳过，并发 3、单段超时 150s、429/503/504/408/网络异常按 {2,5,10}s 退避最多 3 次，断点 result marker 支持只补失败段不重复扣费与取消；输出 UTF-8 无 BOM `<视频名>-文字稿.txt`（重名 -2 递增）在视频同目录，含失败占位行；不做 AI 摘要、不写 Obsidian、不后台自动转写。真实 Key 云端转写验收状态以 v0.3.0-beta.8 Release 说明为准。
+- 问题反馈与能力边界：「问题反馈」窗口采集版本/macOS/arm64/内存/主屏缩放/Key 布尔状态/脱敏错误（≤600 字）与一句话，sk-*** 与 key=value 正则脱敏，仅手动点「复制全部反馈信息」才写剪贴板。软件只提供原子能力，不内建视频号解析、AI 摘要或自动总结成 Skill（由 Agent 组合专门 Skill 完成）。
+- Mac 窗口/跨桌面截图契约（沿用 beta.7）：窗口列表 `windows list` 与 `⌃⌥3` 面板包含所有真实应用主窗口（含其他 Space/被遮挡窗口）；`capture --mode window --window-id <id>` 自动激活目标 App 切到窗口所在桌面、置前稳定后整屏直抓按最新窗口框裁剪。区域截图开始后支持 `Ctrl+←/→` 切桌面自动刷新背景、单击窗口吸附、`Tab` 切窗口、`W` 打开跨桌面窗口选择器。
 - Windows 预览版 `v0.3.1-windows-preview` 下载页（commit `c28fb29e04db1abdbaf999d6ea154f049a41c2ee`）: https://github.com/jackeyunjie/snapflow/releases/tag/v0.3.1-windows-preview
 - Windows ZIP 直链（x64 自包含，76,243,668 字节 ≈ 72.7 MiB，无需另装 .NET Runtime，未代码签名）: https://github.com/jackeyunjie/snapflow/releases/download/v0.3.1-windows-preview/SnapFlow-Windows-0.3.1-preview-win-x64.zip
 - Windows ZIP `.sha256` 链接: https://github.com/jackeyunjie/snapflow/releases/download/v0.3.1-windows-preview/SnapFlow-Windows-0.3.1-preview-win-x64.zip.sha256
@@ -19,11 +23,11 @@
 
 ## 平台差异与硬边界（不要夸大承诺）
 
-- Mac `0.3.0-beta.7`：支持 Apple Silicon（M 系列）、macOS 14+；不提供 Intel 版；未做 Apple Developer ID 公证与自动更新。
+- Mac `0.3.0-beta.8`：支持 Apple Silicon（M 系列）、macOS 14+；不提供 Intel 版；未做 Apple Developer ID 公证与自动更新。
 - 剪贴板表格出图：支持 HTML `<table>`（跳过隐藏整表/行/单元格，保留 `<br>` 换行，按渲染矩形对齐 `rowspan`/`colspan`）、Markdown 管道表（支持 `\|` 转义）、TSV、CSV；要求 2–100 列、至少 1 行非空数据（超过 5000 行取前 5000 行）；首行作表头；只读剪贴板不改写；无需屏幕录制权限。非 `<table>` 的纯 `div` 网格若复制后没有 `<table>`，只能走纯文本解析。
 - `table-export`：只支持 `https://my.feishu.cn/share/base/view/<shareToken>` 公开视图链接（不支持私有文档、普通 Sheet 或 `--overwrite`），输出新目录 `table.png`、`table.csv`、`table.json` 和 `attachments/`。
-- 录屏：MP4（系统声音/麦克风/混音 AAC 48 kHz）与无声 GIF；CLI 时长 1–120 秒（分钟录制超过 1 分钟属实验验收需显式 `--allow-experimental-duration`，当前仅允许 30 分钟验收标记，60/120 分钟拒绝；30 分钟连续录制未完成全程验收，已实测 1 分钟和 5 分钟分段）。
-- Mac 长截图（`0.3.0-beta.7` / build 9 起）：由用户在 App 界面主动启动（`⌃⌥1` 框选后点工具条「长截图」或按 `L`，或菜单「滚动截图…」一次框选后按 Enter/✓）；悬浮条常驻「自动滚动 / 手动滚动」切换器可随时互切且保留已拼内容，自动模式滚到底或达上限自动完成（需辅助功能权限发滚轮；无权限或多次重叠失配自动切为手动滚轮自动拼接），手动模式由用户滚鼠标滚轮、程序自动拼接并在点「✓ 完成」（或会话内 Enter/Esc）时结束；上限 60 屏或 120 秒，结果进历史并弹 Quick Access 卡。大面积吸顶固定表头/浮层暂未做去重，框选下沿建议贴近窗口底部。面向 Agent 的标准 CLI 不提供后台自动滚屏命令。
+- 录屏：GUI 新面板支持 MP4（不限分钟手动停止）与菜单「高级录制参数（GIF / 帧率）…」输出无声 GIF；CLI `record --duration` 1–120 秒或 `--duration-minutes` 1–120 分钟直接可用（互斥、分钟只支持 MP4、不再要求 `--allow-experimental-duration`）；`record --mode window --window-id <id>` 后台静默录指定窗口 MP4（不抢焦点、遮挡干净、最小化停画面）；CLI `record` 收到 SIGINT/SIGTERM 优雅停止并保存已录成品 MP4。本次真机实测：单窗口被遮挡一半 + 外放人声录约 63 秒手动停止（62.73s 画面/62.68s 音轨、非静音、遮挡零混入、0 丢帧）与 CLI `--duration-minutes 2` 跑满 120 秒；30/60/120 分钟全程未跑满。GUI 卡片可本地导出 M4A。
+- Mac 长截图（自 `0.3.0-beta.6` 起，沿用至 `0.3.0-beta.8`）：由用户在 App 界面主动启动（`⌃⌥1` 框选后点工具条「长截图」或按 `L`，或菜单「滚动截图…」一次框选后按 Enter/✓）；悬浮条常驻「自动滚动 / 手动滚动」切换器可随时互切且保留已拼内容，自动模式滚到底或达上限自动完成（需辅助功能权限发滚轮；无权限或多次重叠失配自动切为手动滚轮自动拼接），手动模式由用户滚鼠标滚轮、程序自动拼接并在点「✓ 完成」（或会话内 Enter/Esc）时结束；上限 60 屏或 120 秒，结果进历史并弹 Quick Access 卡。大面积吸顶固定表头/浮层暂未做去重，框选下沿建议贴近窗口底部。面向 Agent 的标准 CLI 不提供后台自动滚屏命令。
 - Windows `v0.3.1-windows-preview`（版本 `0.3.1-preview.1`，x64 自包含 .NET 8 WinForms，目标 Windows 10 19041+ x64）：
   - **0.3.1 升级重点**：① `doctor --json` 动态能力自报：保留原 `capabilities`（30 项代码支持），新增 `availableCapabilities`（本机此刻真实可用子集，Agent 优先读此字段）、`unavailableCapabilities`、`capabilityDetails`（`available`/`reason`/`evidence`）与 `probes`（只读/内存探针，超时保护，不写历史、不改剪贴板；已实测无 ffmpeg 与剪贴板被占用负例）；② 长截图重叠扫描提速（fixture `1020×6630` 会话 11.11s → 6.40s，高度比 1.0 不变；手动跳变重对齐约 9.55s → 3.46s）；③ 已真机补测 Enter/Esc 全局钩子吞键与卸载、手动连续 15 次跳变重对齐、真实 Chrome 含吸顶克隆/嵌套表复制 `table-shot`。
   - 安装纪律：必须**完整解压整个 ZIP** 后运行根目录 `SnapFlow.Windows.exe`（GUI）或 `SnapFlow.Windows.Cli.exe`（控制台 JSON CLI），不可只拷单个 exe；未代码签名，SmartScreen 需点「更多信息」→「仍要运行」。包内附 `先读我.txt`（注意：其顶部引用的 `使用说明书与关系图.md` 未打入本 ZIP，且顶部「公开安装包仍待完成」为打包旧模板句，以 Release 页为准）。
@@ -45,16 +49,19 @@ SF="/Applications/SnapFlow.app/Contents/MacOS/SnapFlow"
 "$SF" ocr ./win.png --json
 "$SF" table-shot --clipboard --layout banded --output ./clip-banded.png --json
 "$SF" table-shot --input ./table.md --layout both --band-width 1160 --output ./table.png --json
+"$SF" record --mode window --window-id <id> --duration-minutes 5 --audio system --output ./win.mp4 --json
+"$SF" transcribe ./win.mp4 --json   # 只返回预算计划 JSON，零网络零扣费
+"$SF" transcribe ./win.mp4 --confirm-cost --json   # 用户确认预算后才上传音频段转写
 ```
 
 ### CLI 契约要点
 
 - 成功 JSON 在 stdout，错误 JSON 在 stderr；退出码：0 成功、2 输入/参数错误、3 权限不足、4 对象不存在、5 捕获/编码/渲染失败、6 输出已存在（`OUTPUT_EXISTS`）、7 OCR 无文字（`NO_TEXT`）。
 - 默认拒绝覆盖，显式 `--overwrite` 才覆盖；`--dry-run` 只输出计划不执行（`table-export` 的 dry-run 不联网）。
-- CLI 从不写剪贴板；只有 `table-shot` 显式传 `--clipboard` 时只读剪贴板表格，其余命令不读剪贴板。CLI 不自动弹权限框、不启动菜单栏图标或全局热键、不上传、不删除、不发消息。
+- CLI 从不写剪贴板（仅 `table-shot` 显式 `--clipboard` 只读剪贴板表格，其余命令不读剪贴板）；除 `table-export`（访问公开飞书链接）与 `transcribe` 显式加 `--confirm-cost`（把非静音音频段上传到 DeepSeek `api.deepseek.com`）外，CLI 命令不联网、不上传。`transcribe` 的 Key 优先读可选环境变量 `SNAPFLOW_DEEPSEEK_API_KEY`，未设则读 App 自己写入钥匙串的条目；缺 Key 时 `--confirm-cost` 退出码 2 零网络。CLI 不自动弹权限框、不启动菜单栏图标或全局热键、不删除、不发消息。
 - `table-shot` 参数：`--clipboard` 与 `--input` 必须二选一；`--layout banded|full|both`（默认 `banded`）；`--band-width` 560–2400 整数（默认 1160）；单布局 `--output` 为 `.png`，`both` 生成 `<前缀>-banded.png` 与 `<前缀>-full.png`；`--input` 只支持 UTF-8 Markdown/TSV/CSV 文本（不解析 HTML 文件）。
 - `table-shot` 返回 JSON 的 `result.outputs[]` 含 `layout`、`bandCount`、`path`，真实执行还含 `pixelWidth`、`pixelHeight`、`bytes`、`sha256`。
-- 提供 `history --json`、`windows list --json`、`edit`（支持 `arrow/rectangle/ellipse/text/counter/highlighter/pencil/pixelate/crop` 与美化 `style`）、`record`（支持 `--duration` 或 `--duration-minutes` 与 `--audio none|system|microphone|mix`）；完整参数以 `SnapFlow --help` 和 `skills/snapflow/SKILL.md` 为准。暂不提供 MCP 服务。
+- 提供 `history --json`、`windows list --json`、`edit`、`record`（`--duration` / `--duration-minutes` / `--mode window --window-id`）与 `transcribe`（`--dry-run` 或默认预算计划、`--confirm-cost` 执行）；完整参数以 `SnapFlow --help` 和 `skills/snapflow/SKILL.md` 为准。暂不提供 MCP 服务。
 
 ## 费用与商业路线（如实口径）
 
