@@ -323,7 +323,7 @@ a{color:var(--brand)}
 </ol>
 <h3>5.2 真实上限与按键语义（Windows 口径）</h3>
 <ul>
-<li><strong>硬上限</strong>：最多 <strong>60 屏</strong> 或 <strong>120 秒</strong>，单图高度上限 <strong>32,768 像素</strong>、像素总量上限 <strong>50,000 万像素</strong>。到点/到屏数会自动保存当前已拼内容，想截更长请分段截。</li>
+<li><strong>硬上限</strong>：最多 <strong>60 屏</strong> 或 <strong>120 秒</strong>，单图高度上限 <strong>32,768 像素</strong>、像素总量上限 <strong>50,000,000 像素（5,000 万像素）</strong>。到点/到屏数会自动保存当前已拼内容，想截更长请分段截。</li>
 <li><strong>按键结束语义</strong>：会话期间按 <code>Enter</code> 或 <code>Esc</code> 都是<strong>「结束并保存已拼内容」</strong>（已有 ≥1 帧时生成，0 帧才取消），<strong>按 Esc 不等于丢弃！</strong> 不想要本次结果请点悬浮条上的「<strong>取消</strong>」按钮（或关窗取消）。CLI 非交互路径键盘钩子强制关闭，不会误吞你的 Enter/Esc。</li>
 <li><strong>Windows 与 Mac 长截图状态不同（重要）</strong>：Mac <code>beta.8</code> 说明书提到的「手动大幅跳屏后参考帧未更新导致拼不下去」是 <strong>Mac Swift 代码自己的未修 bug</strong>（Mac 补丁尚未上线）。Windows 使用独立的拼接器实现：重叠失配会先回滚缩小步长重试，连续 4 次不可靠自动切手动；手动模式连续约 15 次失败会触发内部 <code>Reanchor</code> 重对齐参考帧且<strong>保留此前全部已拼内容</strong>（该重对齐耗时经优化已降到约 3.46 秒，本机实测通过）。Windows 长截图<strong>本就没有 2 分钟录屏限制</strong>——120 秒是长截图滚动会话的上限，与录视频不限分钟是两回事，别混。</li>
 <li><strong>已完成产物去哪</strong>：保存到图片历史并弹出轻量结果卡（复制图片 / 另存为 / 打开所在目录 / 关闭），不强制打开大编辑器。</li>
