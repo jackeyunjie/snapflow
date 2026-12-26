@@ -2,6 +2,8 @@ namespace SnapFlow.Windows;
 
 public sealed class OcrResultForm : Form
 {
+    private Button? copyButton;
+
     private readonly TextBox editor = new()
     {
         Multiline = true,
@@ -16,6 +18,7 @@ public sealed class OcrResultForm : Form
     {
         Text = "提取文字";
         Size = new Size(720, 520);
+        KeyPreview = true;
         StartPosition = FormStartPosition.CenterParent;
         editor.Text = report.Text;
         var summary = new Label
@@ -32,18 +35,30 @@ public sealed class OcrResultForm : Form
             FlowDirection = FlowDirection.RightToLeft,
             Padding = new Padding(8)
         };
-        var close = new Button { Text = "关闭", DialogResult = DialogResult.Cancel, AutoSize = true };
-        var copy = new Button { Text = "复制全文", AutoSize = true };
+        var close = new Button { Text = "关闭 (Esc)", DialogResult = DialogResult.Cancel, AutoSize = true };
+        var copy = new Button { Text = "复制并关闭 (Ctrl+Enter)", AutoSize = true };
+        copyButton = copy;
         copy.Click += (_, _) =>
         {
-            if (editor.Text.Length > 0) Clipboard.SetText(editor.Text);
+            if (editor.Text.Length > 0) Clipboard.SetText(editor.Text, TextDataFormat.UnicodeText);
+            DialogResult = DialogResult.OK;
+            Close();
         };
         buttons.Controls.Add(close);
         buttons.Controls.Add(copy);
         Controls.Add(editor);
         Controls.Add(summary);
         Controls.Add(buttons);
-        AcceptButton = copy;
         CancelButton = close;
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Control && e.KeyCode == Keys.Enter)
+        {
+            copyButton?.PerformClick();
+            e.SuppressKeyPress = true;
+        }
     }
 }

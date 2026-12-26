@@ -2,6 +2,8 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
 
 namespace SnapFlow.Windows;
 
@@ -97,7 +99,7 @@ public static class OcrService
                 original = bounded;
             }
 
-            var text = await RecognizePass(engine, original, originalScale == 1 ? "original" : "bounded", originalScale, false, attempts);
+            var text = CleanOcrText(await RecognizePass(engine, original, originalScale == 1 ? "original" : "bounded", originalScale, false, attempts));
             if (!string.IsNullOrWhiteSpace(text))
                 return new OcrReport(text, source.Width, source.Height, originalScale == 1 ? "original" : "bounded", attempts);
 
@@ -111,12 +113,12 @@ public static class OcrService
                 {
                     upscaled = Resize(original, scale);
                     var strategy = $"upscaled-{scale.ToString("0.#", CultureInfo.InvariantCulture)}x";
-                    text = await RecognizePass(engine, upscaled, strategy, scale, true, attempts);
+                    text = CleanOcrText(await RecognizePass(engine, upscaled, strategy, scale, true, attempts));
                     if (!string.IsNullOrWhiteSpace(text))
                         return new OcrReport(text, source.Width, source.Height, strategy, attempts);
 
                     contrast = Normalize(upscaled);
-                    text = await RecognizePass(engine, contrast, $"contrast-{scale.ToString("0.#", CultureInfo.InvariantCulture)}x", scale, true, attempts);
+                    text = CleanOcrText(await RecognizePass(engine, contrast, $"contrast-{scale.ToString("0.#", CultureInfo.InvariantCulture)}x", scale, true, attempts));
                     if (!string.IsNullOrWhiteSpace(text))
                         return new OcrReport(text, source.Width, source.Height, $"contrast-{scale.ToString("0.#", CultureInfo.InvariantCulture)}x", attempts);
                 }
@@ -132,6 +134,16 @@ public static class OcrService
         if (attempts.Count > 0 && attempts.All(attempt => attempt.Error is not null))
             throw new OcrException("OCR_FAILED", $"本机 OCR 引擎执行失败：{attempts[0].Error}", 5);
         throw new OcrNoTextException(source.Width, source.Height, attempts);
+    }
+
+    private static readonly Regex CjkInterSpaceRegex = new(@"(?<=[\u2e80-\u9fff\uff00-\uffef])[ \t]+(?=[\u2e80-\u9fff\uff00-\uffef])", RegexOptions.Compiled);
+
+    public static string CleanOcrText(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        var normalized = raw.Replace("\r\n", "\n").Replace('\r', '\n');
+        var lines = normalized.Split('\n').Select(line => CjkInterSpaceRegex.Replace(line.Trim(), "")).ToArray();
+        return string.Join("\r\n", lines).Trim();
     }
 
     private static Bitmap LoadImage(string path)

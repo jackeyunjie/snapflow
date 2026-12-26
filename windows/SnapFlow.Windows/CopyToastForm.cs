@@ -14,9 +14,9 @@ public sealed class CopyToastForm : Form
 
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
-    private CopyToastForm()
+    private CopyToastForm(string message)
     {
-        Text = "SnapFlow 已复制提示";
+        Text = "SnapFlow 提示";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -26,7 +26,7 @@ public sealed class CopyToastForm : Form
 
         var label = new Label
         {
-            Text = "已复制到剪贴板，可直接 Ctrl+V 粘贴",
+            Text = message,
             ForeColor = Color.White,
             Font = new Font("Microsoft YaHei UI", 9.5f),
             AutoSize = true,
@@ -34,10 +34,11 @@ public sealed class CopyToastForm : Form
             Padding = new Padding(14, 10, 14, 10)
         };
         Controls.Add(label);
-        Size = new Size(label.PreferredWidth + 28, 40);
+        var preferred = label.GetPreferredSize(Size.Empty);
+        Size = new Size(preferred.Width + 16, Math.Max(40, preferred.Height));
 
         var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-        Location = new Point(area.Right - Width - 24, area.Bottom - Height - 24);
+        Location = new Point(Math.Max(area.Left + 12, area.Right - Width - 24), Math.Max(area.Top + 12, area.Bottom - Height - 24));
 
         dismissTimer.Tick += (_, _) =>
         {
@@ -66,9 +67,9 @@ public sealed class CopyToastForm : Form
         base.WndProc(ref m);
     }
 
-    public static void ShowBriefly()
+    public static void ShowBriefly(string? message = null)
     {
-        var toast = new CopyToastForm();
+        var toast = new CopyToastForm(string.IsNullOrWhiteSpace(message) ? "已复制到剪贴板，可直接 Ctrl+V 粘贴" : message);
         toast.dismissTimer.Start();
         ShowWindow(toast.Handle, SwShowNoActivate);
     }

@@ -19,24 +19,28 @@ public sealed class RegionSelectionForm : Form
     private readonly ComboBox audioSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 168, BackColor = Color.FromArgb(0x2F, 0x34, 0x3E), ForeColor = Color.White };
     private readonly Label noLimitLabel = new() { TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(0x7E, 0xE2, 0xA8), BackColor = Color.FromArgb(0x1E, 0x3B, 0x2C), Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold), Height = 28 };
     private readonly Button confirm = new() { FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold), Size = new Size(128, 38) };
+    private readonly Button btnOcr = new() { Text = "提取文字", FlatStyle = FlatStyle.Flat, Size = new Size(96, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button btnAnnotate = new() { Text = "标注", FlatStyle = FlatStyle.Flat, Size = new Size(68, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button btnFullscreen = new() { Text = "全屏", FlatStyle = FlatStyle.Flat, Size = new Size(62, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button btnCancel = new() { Text = "取消", FlatStyle = FlatStyle.Flat, Size = new Size(54, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button[] modeButtons = new Button[4];
 
     private Bitmap? backgroundImage;
+    private readonly bool preferOcr;
 
     public Rectangle SelectedRegion => selected;
     public CaptureMode SelectedMode { get; private set; }
     public bool AnnotateRequested { get; private set; }
+    public bool OcrRequested { get; private set; }
     public int SelectedDurationSeconds => SelectedMode == CaptureMode.Mp4 ? RecordingUxPlanner.ManualStopMp4DurationSeconds : 120;
     public RecordingAudioMode SelectedAudioMode => SelectedMode == CaptureMode.Mp4 && audioSelector.SelectedItem is AudioChoice choice
         ? choice.Mode
         : RecordingAudioMode.None;
 
-    public RegionSelectionForm(CaptureMode initialMode = CaptureMode.Screenshot)
+    public RegionSelectionForm(CaptureMode initialMode = CaptureMode.Screenshot, bool preferOcr = false)
     {
         SelectedMode = initialMode;
+        this.preferOcr = preferOcr;
         Text = "选择捕获区域";
         StartPosition = FormStartPosition.Manual;
         Bounds = SystemInformation.VirtualScreen;
@@ -83,11 +87,13 @@ public sealed class RegionSelectionForm : Form
             LayoutOverlays();
             Invalidate();
         };
+        btnOcr.FlatAppearance.BorderColor = Color.FromArgb(0x4C, 0x52, 0x60);
+        btnOcr.Click += (_, _) => ConfirmCore(ocr: true, annotate: false);
         btnAnnotate.FlatAppearance.BorderColor = Color.FromArgb(0x4C, 0x52, 0x60);
-        btnAnnotate.Click += (_, _) => { AnnotateRequested = true; Confirm(); };
-        btnCancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
+        btnAnnotate.Click += (_, _) => ConfirmCore(ocr: false, annotate: true);
+        btnCancel.Click += (_, _) => { if (!closing) { closing = true; DialogResult = DialogResult.Cancel; Close(); } };
 
-        toolPanel.Controls.AddRange(new Control[] { audioSelector, noLimitLabel, btnAnnotate, btnFullscreen, confirm, btnCancel });
+        toolPanel.Controls.AddRange(new Control[] { audioSelector, noLimitLabel, btnOcr, btnAnnotate, btnFullscreen, confirm, btnCancel });
         hintPanel.Controls.Add(hintLabel);
         Controls.Add(toolPanel);
         Controls.Add(hintPanel);
@@ -125,10 +131,11 @@ public sealed class RegionSelectionForm : Form
         var isShot = SelectedMode == CaptureMode.Screenshot;
         var isMp4 = SelectedMode == CaptureMode.Mp4;
         var showNoLimit = SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif;
+        btnOcr.Visible = isShot;
         btnAnnotate.Visible = isShot;
         confirm.Text = SelectedMode switch
         {
-            CaptureMode.Screenshot => "✓ 完成复制",
+            CaptureMode.Screenshot => preferOcr ? "✓ 提取文字" : "✓ 完成复制",
             CaptureMode.Scroll => "✓ 开始长截图",
             CaptureMode.Mp4 => "● 开始录制",
             CaptureMode.Gif => "✓ 开始 GIF",
@@ -141,10 +148,11 @@ public sealed class RegionSelectionForm : Form
             CaptureMode.Mp4 => "提示：松手不会开录 · 拖边角可微调 · 点「开始录制」或按 Enter",
             CaptureMode.Gif => "提示：松手不会自动开始 · 调好选框后点开始（最长 2 分钟）",
             CaptureMode.Scroll => "提示：拖拽框选 · 拖动边角或框内移动调整 · Enter 开始 · Esc 取消",
-            _ => "双击/Enter 复制 · 空格标注 · Esc 取消"
+            _ => preferOcr ? "Enter 提取文字 · 双击复制图片 · Esc 取消" : "双击/Enter 复制图 · T 提文字 · 空格标注 · Esc 取消"
         };
 
         foreach (var b in modeButtons) FitButton(b, 62);
+        FitButton(btnOcr, 96);
         FitButton(btnAnnotate, 68);
         FitButton(btnFullscreen, 62);
         FitButton(btnCancel, 54);
@@ -160,10 +168,13 @@ public sealed class RegionSelectionForm : Form
             noLimitLabel.Location = new Point(x, 15);
             x += lw + 8;
         }
+        var ocrX = x;
+        if (isShot) x += btnOcr.Width + 8;
         var annotateX = x;
         if (isShot) x += btnAnnotate.Width + 8;
         btnFullscreen.Location = new Point(x + 2, 12); x += btnFullscreen.Width + 10;
         confirm.Location = new Point(x, 10); x += confirm.Width + 8;
+        btnOcr.Location = isShot ? new Point(ocrX, 12) : new Point(confirm.Location.X, 12);
         btnAnnotate.Location = isShot ? new Point(annotateX, 12) : new Point(confirm.Location.X, 12);
         btnCancel.Location = new Point(x, 12); x += btnCancel.Width + 10;
         toolPanel.Width = x;
@@ -316,8 +327,7 @@ public sealed class RegionSelectionForm : Form
         var current = PointToScreen(e.Location);
         if (selected.Width >= 4 && selected.Height >= 4 && selected.Contains(current))
         {
-            AnnotateRequested = false;
-            Confirm();
+            ConfirmCore(ocr: false, annotate: false);
         }
     }
 
@@ -327,14 +337,18 @@ public sealed class RegionSelectionForm : Form
         if (e.KeyCode == Keys.Escape)
         {
             e.SuppressKeyPress = true;
-            DialogResult = DialogResult.Cancel;
-            Close();
+            if (!closing) { closing = true; DialogResult = DialogResult.Cancel; Close(); }
+            return;
+        }
+        if (e.KeyCode == Keys.T && !e.Control && !e.Alt && !e.Shift && SelectedMode == CaptureMode.Screenshot)
+        {
+            ConfirmCore(ocr: true, annotate: false);
+            e.SuppressKeyPress = true;
             return;
         }
         if (e.KeyCode == Keys.Space && !e.Control && !e.Alt && !e.Shift && SelectedMode == CaptureMode.Screenshot)
         {
-            AnnotateRequested = true;
-            Confirm();
+            ConfirmCore(ocr: false, annotate: true);
             e.SuppressKeyPress = true;
             return;
         }
@@ -362,7 +376,9 @@ public sealed class RegionSelectionForm : Form
         }
     }
 
-    private void Confirm()
+    private void Confirm() => ConfirmCore(preferOcr, annotate: false);
+
+    private void ConfirmCore(bool ocr, bool annotate)
     {
         if (closing) return;
         if (selected.Width < 4 || selected.Height < 4)
@@ -373,6 +389,8 @@ public sealed class RegionSelectionForm : Form
             Invalidate();
             return;
         }
+        OcrRequested = ocr && SelectedMode == CaptureMode.Screenshot;
+        AnnotateRequested = annotate && SelectedMode == CaptureMode.Screenshot;
         closing = true;
         DialogResult = DialogResult.OK;
         Close();

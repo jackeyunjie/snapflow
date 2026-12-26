@@ -8,6 +8,11 @@ public static class FormsLayoutGeometryTests
 {
     public static void Register()
     {
+        Program.Run("OcrService_CleanOcrText_RemovesCjkSpacesKeepsEnglish", () =>
+        {
+            var cleaned = OcrService.CleanOcrText("  CleanShot Text OCR 2026 本 机 截 图 提 取 文 字 ， 测 试 ： 成 功 \r\n 第 二 行 文 字 ");
+            Program.Assert(cleaned == "CleanShot Text OCR 2026 本机截图提取文字，测试：成功\r\n第二行文字", $"unexpected cleaned OCR text: '{cleaned}'");
+        });
         Program.Run("FormsLayout_Completion_NoClippedTextOrOverlapOrOutOfParent", () => OnSta(() => CheckForm(new RecordingCompletionForm(SampleDescriptor()))));
         Program.Run("FormsLayout_Settings_NoClippedTextOrOverlapOrOutOfParent", () => OnSta(() => CheckForm(new DeepSeekAsrSettingsForm())));
         Program.Run("FormsLayout_Picker_NoClippedTextOrOverlapOrOutOfParent", () => OnSta(() => CheckForm(new RecordingPickerForm())));

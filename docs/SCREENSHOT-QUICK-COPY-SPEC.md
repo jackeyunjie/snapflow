@@ -15,7 +15,8 @@
 2. **关闭全部框选浮层并把焦点还给截图前的原前台应用**，让用户截完直接 `Cmd+V` 就能粘进刚才的输入框；
 3. 补齐**双击选框内完成**、鼠标可点的工具条「✓ 完成（复制）」、Esc 取消不弹主窗口、防叠罗汉、拖拽连续不被工具条打断；
 4. 按需「标注」入口进入 `EditorWindow` 时**先把原图复制进剪贴板保底**，并支持 `Return` / `Cmd+Return` 完成复制并关闭、`Esc` 直接关闭且同样还原焦点；
-5. 跑完本文第 7 节全部验收用例（**必须在飞书或微信真实输入框里验证 `Cmd+V` 粘出来的是内联图片而非文件附件**，并跑剪贴板类型检查确认无 `.fileURL`），如实汇报已测与未测项。
+5. **「提取文字（OCR）」与「截图即复制图片」并列为第一梯队核心功能**（用户明确强调，见 1.1 节）：在选框工具条上提供一级「提取文字」按钮与 `T` 键快捷键——框选后按 `T` 或点该按钮即在本机完成 OCR（离线、不上传、无需 API Key），**文字直接进剪贴板、浮层全收、焦点还给原前台 App**，直接 `Cmd+V` 即可粘贴文字；无字或失败时保底把原图复制进剪贴板且不弹报错弹窗。**不能因为默认不弹 QuickAccess 卡片/编辑器而把 OCR 入口藏没。**
+6. 跑完本文第 6 节全部验收用例（含 **T1~T10 截图粘贴** 与 **T11~T12 提取文字**；必须在飞书或微信真实输入框里验证 `Cmd+V` 粘出来的是内联图片、纯文本，并跑剪贴板类型检查确认无 `.fileURL`），如实汇报已测与未测项。
 
 ---
 
@@ -34,6 +35,20 @@
 - 用户截图的第一目的是**「拿去粘贴到当前对话/文档里」**，不是「打开一个编辑器慢慢处理」。
 - 一切附加功能（标注、保存 PNG/JPEG、OCR、钉图、长截图、GIF）都**按需进入**，绝不能挡在「截图 → 粘贴」这条主路径前面。
 - 衡量标准只有一条：**不标注的普通截图，用户操作步数是否达到飞书水平（热键 → 框选 → 完成即走 → 直接 `Cmd+V` / `Ctrl+V`，中间 0 次额外点击、0 次手动切窗口、0 个拦截弹窗）。**
+
+### 1.1 对标出处与「提取文字」诉求（2026-12-26 用户追加强调）
+
+用户原话：
+
+> 「包括提取文字也是非常重要的功能，我们最初有对标的 subcast 和 clean 什么一个收费截屏软件的」
+
+经核对仓库最早的设计文档 `docs/superpowers/specs/2026-12-02-snapflow-v01-design.md` 第 5 行原文：
+
+> 「做一款 Mac 原生截图工具，核心对标 **CleanShot X** 的静态截图工作流。**SubCast** 只提供产品化参考：免费开源、本机优先、核心功能无需账号、安装后立即得到价值。」
+
+所以用户提到的两个对标物分别是：
+- **CleanShot X**：收费截屏软件（Basic $35 买断起 / Pro 订阅 / Setapp），其静态截图工作流和招牌 OCR（截图工具条一键提取文字 Copy Text）是我们对标的核心体验。
+- **SubCast**：产品化原则参考——**免费开源、本机优先、无需账号、装完即用**。映射到「提取文字」就是：**默认走本机离线 OCR（Windows WinRT / Tesseract，macOS Apple Vision），不强制用户填 API Key、不上传云端图片**（云端大模型或「复制给 AI」只做可选增强，不替代本机即时提取）。
 
 ---
 
@@ -89,6 +104,26 @@
    - 提示条高度紧凑（一行字高约 30~40 像素），紧贴工具条上方，不飘在半空、不形成大面积遮挡块。
    - 空选区（宽高 < 4px）与有效选区的浮层定位分支要清晰，空选区时工具条固定在屏幕底部安全位置。
 5. **剪贴板写入重试**：剪贴板偶尔被其他软件短暂占用，复制失败应做 3~5 次短间隔重试（例如每次间隔 60ms），尽量保证一次成功。
+
+### 2.5 提取文字（OCR）规范（与截图即复制并列的一级能力）
+
+**最大陷阱**：把「精简弹窗」做成了「把 OCR 入口藏起来」。OCR 原本是编辑器二级按钮（Windows `AnnotationEditorForm`）或卡片菜单项（Mac `QuickAccessView` 右下角 `···` 里的「识别并复制文字」）。当主路径改为「不弹编辑器/卡片」后，**必须在框选工具条上直接提供一级「提取文字」入口**。
+
+1. **入口（必须一级可见、一键可达）**：
+   - 框选工具条按钮：「**提取文字**」（仅截图模式显示，排在「标注」旁，按钮宽度按文字自适应不截字）；
+   - 键盘快捷键：无修饰键 **`T`**（Mac 为 `keyCode 17`，即 `kVK_ANSI_T`；按下即执行提取，**不需要再按 Enter 或点 ✓**）；
+   - 主面板提供「截图提取文字」入口按钮：从该入口进入框选时默认动作为提取文字（`Enter` 或点主按钮 = 提取文字），**双击选框仍保留为复制图片**的保底手势，提示文案写清区别。
+2. **默认动作（直接拿文字去粘贴，0 次额外点击）**：
+   `按 T` 或 `点「提取文字」` → 截下选区并静默存历史 → **本机离线 OCR**（不上传、不需 API Key）→ **识别出的文字直接写入系统剪贴板** → 关闭全部框选浮层、主面板保持隐藏（除非原本在前台操作它）→ **焦点还给原前台窗口/App** → 1.5~2 秒不抢焦点轻提示「已提取并复制 N 个字，可直接粘贴」。用户直接 `Ctrl+V` / `Cmd+V` 粘出文字。
+3. **中文文本后处理（必须做）**：
+   - Windows WinRT OCR 原生 `OcrResult.Text` 会把中文逐字插空格（如 `本 机 截 图`），直接粘贴可读性极差。Windows 已在 `OcrService.CleanOcrText` 清洗：**删除「汉字（CJK）/中文全角标点之间的空格或制表符」，保留英文单词之间的空格与换行结构**。
+   - Mac Apple Vision 中文一般不带逐字空格，但落地时应同样检查识别输出，若出现汉字间多余空格按同规则清洗。
+4. **无字/异常保底（绝不用报错弹窗打断）**：
+   - 识别不到字或引擎异常时：**自动把刚截的原图复制进剪贴板保底**，轻提示「未识别到清晰文字，已改为复制图片（可直接粘贴）」；
+   - **严禁**弹 `MessageBox` / `NSAlert` 要求用户点「确定/好」（否则用户按 `Esc` 都退不出去，打断整个粘贴流）。错误详情可记入反馈日志供「问题反馈」导出。
+5. **校对与复制给 AI（按需次级能力）**：
+   - 若提供可编辑文字预览窗：「复制全文」按钮必须**复制后立即关闭窗口**（支持 `Ctrl+Enter` / `Cmd+Enter` 复制并关闭、`Esc` 关闭，文本框内普通 Enter 保留换行），不要「复制完还要再点一次关闭」。
+   - Mac 已有的 `OCRService.copyForAI`（图片+文字一起复制给 AI）保留为按需功能（放在工具条更多菜单/右键或编辑器内），不挤占「提取纯文字直接粘贴」主路径。
 
 ---
 
@@ -153,9 +188,11 @@
 | `Program.cs` | `StartAreaCaptureAsync` 在 `Hide()` 前记录 `wasVisible`（排除最小化）和 `previousForeground`；取消时按 `wasVisible` 恢复主窗口或还回原前台焦点；新增 `CaptureQuickScreenshotAsync`：截完立即 `ClipboardService.CopyImage`、静默存历史（try/catch 不阻塞）、默认不弹编辑器、主窗口原本隐藏则保持隐藏并 `RestorePreviousForeground` 还回焦点、弹 `CopyToastForm`；`annotate == true` 时才 `ShowDialog()` 打开标注编辑器，关闭后同样不弹主窗口并还焦点；`activeRegionPicker` 字段做防重入锁，重复热键只激活已有框选窗；全屏截图与窗口截图也改为默认直接复制。 |
 | `RegionSelectionForm.cs` | 新增 `AnnotateRequested` 属性；新增「标注」按钮（仅 Screenshot 模式显示）与 `Space` 进入标注；新增 `OnMouseDoubleClick` 双击选框内直接完成；`Confirm()` 加 `closing` 幂等保护，`Enter`/`Esc` 设 `SuppressKeyPress = true` 并新增 `ProcessDialogKey` 兜底确保 Enter 永远是确认、Esc 永远是取消；`OnShown` 用 `AttachThreadInput` + `SetForegroundWindow` 强制拿键盘焦点；`OnMouseDown` 设 `Capture = true`、`OnMouseUp` 释放 `Capture = false` 根治拖拽穿工具条断流；空选区传 `null` 给 `ComputeSelectionOverlays` 并用 `hasBox` 判断提示条位置；提示条高度固定紧凑（30~42px）；所有按钮宽度按 `TextRenderer.MeasureText` 自适应；布局分支改用局部 `isShot`/`isMp4` 布尔变量不读 `.Visible`。 |
 | `AnnotationEditorForm.cs` | 「完成并复制 (Enter)」按钮移到工具条第一位；`OnShown` 先把原图复制进剪贴板保底；`OnKeyDown` 支持 `Enter` / `Ctrl+C` 完成复制并关闭、`Esc` 直接关闭；状态栏提示更新。 |
-| `ClipboardService.cs` | `CopyImage` 增加 5 次 `ExternalException` 重试（间隔 60ms），保持用户已验证可正常粘贴的标准位图格式。 |
+| `ClipboardService.cs` | `CopyImage` 与新增 `CopyText`（UnicodeText）均加 5 次 `ExternalException` 重试（间隔 60ms），保持用户已验证可正常粘贴的格式。 |
+| `OcrService.cs` / `OcrResultForm.cs` | `OcrService` 新增 `CleanOcrText`（清洗汉字/中文标点间空格，保留英文单词空格），`RecognizeAsync` 所有识别路径统一清洗（GUI 与 CLI `ocr` 命令同时生效）；`OcrResultForm` 「复制全文」改为「复制并关闭 (Ctrl+Enter)」，点一下复制即关窗，支持 `Ctrl+Enter` 与 `Esc`（文本框内 Enter 仍可换行）。 |
+| OCR 主路径（`Program.cs` / `RegionSelectionForm.cs`） | 框选工具条新增一级「提取文字」按钮与 **`T` 键**（按下直接执行 OCR 复制文字）；主窗口 `row2` 首位新增「提取文字 (截图后按T)」按钮（以 `preferOcr: true` 进入框选，Enter 默认提取文字、双击仍复制图片）；`CaptureOcrFromRegionAsync` 本机识别文字直接复制进剪贴板、失败保底复制原图、不弹报错框、轻提示字数；统一 `RestoreAfterCapture`（原前台窗口非本软件主窗口时一律优先把焦点还给原前台窗口，主窗口不跳前台抢焦点）。 |
 | `CopyToastForm.cs`（新增） | `WS_EX_NOACTIVATE` + `WS_EX_TOOLWINDOW` 不抢焦点无边框小提示，`WM_NCHITTEST` 返回 `HTTRANSPARENT` 鼠标完全穿透，1.5 秒 `Timer` 自动关闭，位于屏幕右下角不挡输入区。 |
-| `windows/tests/RecordingCore.Tests/FormsLayoutGeometryTests.cs` | 新增截图工具条按钮互不重叠、文字宽度不截断、提示条高度 ≤42 断言；新增 `RegionSelection_DragThroughToolbarKeepsSelectionAndReleasesCapture` 像素级拖拽精度测试。**33 项单测全部通过（33 passed / 0 failed）**，net48 `Legacy` 工程编译 0 错误。 |
+| `windows/tests/RecordingCore.Tests/FormsLayoutGeometryTests.cs` | 新增截图工具条（含「提取文字」按钮）按钮互不重叠、文字宽度不截断、提示条高度 ≤42 断言；新增 `RegionSelection_DragThroughToolbarKeepsSelectionAndReleasesCapture` 像素级拖拽精度测试；新增 `OcrService_CleanOcrText_RemovesCjkSpacesKeepsEnglish` 中文清洗测试。**34 项单测全部通过（34 passed / 0 failed）**，net48 `Legacy` 工程编译 0 错误。OCR 真机 E2E 实测通过：屏幕文字卡片按 `T` 剪贴板得到 `CleanShot Text OCR 2026 本机截图提取文字测试成功`、焦点回原窗口、`Ctrl+V` 一次粘出同文；纯白无字区域按 `T` 保底复制原图、零报错弹窗、焦点回原窗口。 |
 
 ### 4.2 Windows 当前快捷键与手势契约
 
@@ -165,6 +202,7 @@
 | 区域截图 | `Ctrl + Alt + S` | 打开框选浮层（强制键盘焦点、防叠罗汉） |
 | 框选内直接完成并复制 | 双击选框内 / `Enter` / 点「✓ 完成复制」 | 纯图进剪贴板 → 界面全收 → 焦点回原窗口 → 1.5s 鼠标穿透提示 |
 | 进入标注后完成 | 先按 `Space` 或点「标注」→ 画完后按 `Enter` 或 `Ctrl+C` 或点「完成并复制 (Enter)」 | 原图保底复制 → 打开编辑器 → 标注结果进剪贴板并关闭 → 焦点回原窗口 |
+| **提取文字并复制文字** | 框选后按 **`T`** 或点工具条 **「提取文字」**；或主窗口点「提取文字」后框选按 `Enter` | 本机 OCR → 文字进剪贴板（汉字间无多余空格）→ 焦点回原窗口 → 直接 `Ctrl+V`；无字则保底复制原图并轻提示 |
 | 取消截图 / 关闭标注窗 | `Esc` | 取消/关闭，不弹主窗口，焦点回原窗口（标注窗内 Esc 时剪贴板有保底原图） |
 | 录制视频 | `Ctrl + Alt + R` | 打开录屏选择面板；录制中再按即停止保存（本次未改录屏逻辑） |
 
@@ -245,6 +283,28 @@ func copyFileURLToPasteboard(_ item: CaptureItem) -> Bool {
 3. 编辑器窗口关闭回调（`editor.onClose`，`AppDelegate.swift:44-49`）中：除了清理 `editors` 数组，**不要弹主面板/欢迎窗**，且若是本次「标注后复制」流程，关闭时确保焦点回到截图前的原前台 App（而不是留在 SnapFlow 空桌面）。
 4. 主窗口按钮或菜单里「历史记录打开图片」走原有 `openEditor` 逻辑不受影响（看历史主动编辑时保留编辑窗口合理；同样支持 `Return` 完成复制关闭即可）。
 
+### 5.5 Mac 提取文字（OCR）修改清单（与 5.2~5.3 同步做，不可漏）
+
+Mac 已有完整本机 OCR 能力（**Apple Vision，本机离线、免费、无需 API Key、不上传图片**，符合 SubCast「本机优先」对标原则），直接复用：
+
+- `Sources/SnapFlow/OCRService.swift`：
+  - `OCRService.recognize(image:)`（现有，已见 `QuickAccessController.swift:55` 调用 `try await OCRService.recognize(image: image)`）；
+  - `OCRService.copyText(_ text: String)`（现有，见 `QuickAccessController.swift:61` 调用 `OCRService.copyText(text)`）；
+  - `OCRService.copyForAI(image:text:sourceURL:)`（现有，保留为按需次级功能）。
+  - 落地前先 Read `Sources/SnapFlow/OCRService.swift` 核对上述函数确切签名与剪贴板写入实现（若 `copyText` 有返回 Bool 就直接用；同时检查输出中文是否夹带逐字空格，若有按 2.5 节规则清洗）。
+
+需要改的位置：
+
+1. **工具条与快捷键入口**（`AreaSelectionWindow.swift` 与第 5.3 节同步实现）：
+   - 截图工具条增加「**提取文字**」按钮（位置在「标注」旁）；
+   - `AreaSelectionView.keyDown` 增加 `case 17:`（`kVK_ANSI_T`），仅当无 Command/Control/Option/Shift 修饰键时触发提取动作并 `return`（注意与 `Space` 一样只在选区有效 `selection != nil` 时直接执行；若 `selection == nil` 可按 T 无反应或提示先拖框）；
+   - 通过 `AreaSelectionResult` 增加意图标志（如 `let actionKind: AreaActionKind`，枚举 `.copyImage` / `.annotate` / `.ocrText`，或在 `onFinish` 回调加参数）传到 `CaptureService` → `AppDelegate.onCapture`，替代单一布尔标志时保持向后兼容。
+2. **OCR 完成处理（`AppDelegate` 或专门协调器）**：
+   - 若意图为 `.ocrText`：显示不抢焦点的「正在识别文字…」轻状态（或直接静默识别，Apple Vision 通常很快）→ `Task { let text = try await OCRService.recognize(image: result.image); ... }`；
+   - 成功且有非空文字：清洗可能存在的汉字间空格 → 调用 `OCRService.copyText(cleanText)` 写入剪贴板 → 关闭框选浮层 → 按 5.2 节恢复原前台 App → 显示 1.5~2 秒 `nonactivatingPanel` + `ignoresMouseEvents = true` 轻提示「已复制 N 个字，可直接粘贴」（或静默不弹窗）。
+   - 失败或未识别到文字：`catch` 中**不弹 NSAlert**，改为把原图用 `copyImageToPasteboard` 保底复制进剪贴板 + 轻提示「未识别到文字，已复制图片」，并同样恢复原前台 App。
+3. **菜单栏入口补充**：菜单「区域截图」下方可加一项「截图提取文字」（进入框选后默认动作为提取文字，Enter 提取文字、双击复制图片），方便不习惯记 `T` 键的用户从菜单栏找到功能。
+
 ---
 
 ## 6. 双端统一验收清单（Mac 必须真机逐项实测）
@@ -262,7 +322,9 @@ func copyFileURLToPasteboard(_ item: CaptureItem) -> Bool {
 | **T7 标注后一键复制关闭** | 截图热键 → 拖框 → 用标注快捷键/按钮进编辑器（确认此时剪贴板已有原图） → 画一个箭头 → 按 `Return` → 回到原聊天框后 `Cmd+V` | 编辑器打开时原图已在剪贴板；画完按 `Return` 后编辑器立即关闭、主面板不弹、焦点回到原输入框；`Cmd+V` 粘出的图包含刚画的箭头 |
 | **T8 标注按 Esc 也有保底图** | 进编辑器后不画或画几笔 → 按 `Esc` | 编辑器关闭，主面板不弹，焦点回原输入框；剪贴板里有图可直接粘贴（保底原图） |
 | **T9 剪贴板类型无文件 URL** | 完成任意一次截图后（尚未做其他复制前），在终端执行下方命令检查 `NSPasteboard.general.types` | 输出包含 `NSPasteboardTypePNG`（或 `public.png` / `NSPasteboardTypeTIFF` 图像类型），**不包含 `NSFilenamesPboardType` / `public.file-url`** |
-| **T10 Retina/缩放布局检查** | 在 Retina 屏及外接显示器（如有）下截图，观察工具条与提示条 | 所有按钮文字完整显示（「✓ 完成」「标注」「取消」不截断）、按钮之间无重叠、提示文字清晰不遮挡大块内容 |
+| **T10 Retina/缩放布局检查** | 在 Retina 屏及外接显示器（如有）下截图，观察工具条与提示条 | 所有按钮文字完整显示（「✓ 完成」「提取文字」「标注」「取消」不截断）、按钮之间无重叠、提示文字清晰不遮挡大块内容 |
+| **T11 按 T 提取文字直接粘贴** | 在飞书/微信输入框聚焦 → 按截图热键 → 框住屏幕上的一段中英文文字 → **按 `T`** → 不做任何切窗口/点击，直接按 `Cmd+V` | 框选浮层关闭、无编辑器/常驻卡片弹出、焦点回到原输入框；`Cmd+V` 一次就粘出纯文本文字（中文汉字之间无多余空格）；工具条「提取文字」按钮同样可点用 |
+| **T12 无字区域保底不弹错** | 截图热键 → 框住一块纯白/纯色无字区域 → 按 `T` | **不弹任何要求点「好/确定」的报错窗口**，无残留浮层，焦点回到原窗口；剪贴板里保底是刚框选的原图（可直接 `Cmd+V` 粘出图片） |
 
 **T9 终端检查命令（Mac 可直接执行）**：
 

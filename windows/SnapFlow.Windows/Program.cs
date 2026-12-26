@@ -51,10 +51,11 @@ public sealed class MainForm : Form
         var cards = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
         cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        cards.Controls.Add(CreateMainCard("📷 截图", "Ctrl + Alt + S", "区域框选 / 窗口 / 全屏\n框完点「完成截图」", Color.FromArgb(0xF0, 0xF5, 0xFF), Color.FromArgb(0x33, 0x70, 0xFF), (_, _) => StartAreaCapture(CaptureMode.Screenshot)), 0, 0);
+        cards.Controls.Add(CreateMainCard("📷 截图", "Ctrl + Alt + S", "双击/Enter 即复制粘贴\n按 T 提取文字 · 空格标注", Color.FromArgb(0xF0, 0xF5, 0xFF), Color.FromArgb(0x33, 0x70, 0xFF), (_, _) => StartAreaCapture(CaptureMode.Screenshot)), 0, 0);
         cards.Controls.Add(CreateMainCard("🎥 录制视频 MP4", "Ctrl + Alt + R", "不限时长，手动停止\n可单窗口后台录，弹窗不干扰", Color.FromArgb(0xFF, 0xF2, 0xF0), Color.FromArgb(0xF5, 0x4A, 0x45), async (_, _) => await StartVideoPickerAsync()), 1, 0);
 
         var row2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0), Padding = new Padding(0) };
+        row2.Controls.Add(Button("提取文字 (截图后按T)", (_, _) => StartAreaCapture(CaptureMode.Screenshot, preferOcr: true)));
         row2.Controls.Add(Button("长截图", (_, _) => StartAreaCapture(CaptureMode.Scroll)));
         row2.Controls.Add(Button("窗口截图", CaptureWindow));
         row2.Controls.Add(Button("全屏截图", async (_, _) => await CaptureQuickScreenshotAsync(() => capture.CaptureFullscreen(), false, IntPtr.Zero, true)));
@@ -199,12 +200,12 @@ public sealed class MainForm : Form
         StartAreaCapture(mode);
     }
 
-    private void StartAreaCapture(CaptureMode initialMode)
+    private void StartAreaCapture(CaptureMode initialMode, bool preferOcr = false)
     {
-        _ = StartAreaCaptureAsync(initialMode);
+        _ = StartAreaCaptureAsync(initialMode, preferOcr);
     }
 
-    private async Task StartAreaCaptureAsync(CaptureMode initialMode)
+    private async Task StartAreaCaptureAsync(CaptureMode initialMode, bool preferOcr = false)
     {
         if (activeRecorder is not null && activeRecorder.State is RecordingState.Preparing or RecordingState.Recording)
         {
@@ -223,14 +224,15 @@ public sealed class MainForm : Form
         CaptureMode mode;
         RecordingAudioMode audio;
         bool annotate;
-        using (var picker = new RegionSelectionForm(initialMode))
+        bool ocr;
+        using (var picker = new RegionSelectionForm(initialMode, preferOcr))
         {
             activeRegionPicker = picker;
             try
             {
                 if (picker.ShowDialog() != DialogResult.OK)
                 {
-                    if (wasVisible) Show(); else RestorePreviousForeground(previousForeground);
+                    RestoreAfterCapture(previousForeground, wasVisible);
                     return;
                 }
             }
@@ -242,16 +244,24 @@ public sealed class MainForm : Form
             mode = picker.SelectedMode;
             audio = picker.SelectedAudioMode;
             annotate = picker.AnnotateRequested;
+            ocr = picker.OcrRequested;
         }
-        await DispatchManualSelectionAsync(region, mode, audio, annotate, previousForeground, wasVisible);
+        await DispatchManualSelectionAsync(region, mode, audio, annotate, previousForeground, wasVisible, ocr);
     }
 
-    private async Task DispatchManualSelectionAsync(Rectangle region, CaptureMode mode, RecordingAudioMode audio, bool annotate = false, IntPtr previousForeground = default, bool restoreMainWindow = true)
+    private async Task DispatchManualSelectionAsync(Rectangle region, CaptureMode mode, RecordingAudioMode audio, bool annotate = false, IntPtr previousForeground = default, bool restoreMainWindow = true, bool ocr = false)
     {
         var displayIndex = DisplayIndexForRectangle(region);
         if (mode == CaptureMode.Screenshot)
         {
-            await CaptureQuickScreenshotAsync(() => capture.CaptureRegion(region), annotate, previousForeground, restoreMainWindow);
+            if (ocr)
+            {
+                await CaptureOcrFromRegionAsync(region, previousForeground, restoreMainWindow);
+            }
+            else
+            {
+                await CaptureQuickScreenshotAsync(() => capture.CaptureRegion(region), annotate, previousForeground, restoreMainWindow);
+            }
             return;
         }
         if (mode == CaptureMode.Scroll)
@@ -530,6 +540,7 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern void SwitchToThisWindow(IntPtr hWnd, bool fAltTab);
     [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
@@ -556,8 +567,7 @@ public sealed class MainForm : Form
                 using var editor = new AnnotationEditorForm(new Bitmap(bitmap), savedPath);
                 editor.ShowDialog();
             }
-            if (restoreMainWindow) Show();
-            else RestorePreviousForeground(previousForeground);
+            RestoreAfterCapture(previousForeground, restoreMainWindow);
             CopyToastForm.ShowBriefly();
         }
         catch (Exception error)
@@ -569,9 +579,67 @@ public sealed class MainForm : Form
         return Task.CompletedTask;
     }
 
+    private async Task CaptureOcrFromRegionAsync(Rectangle region, IntPtr previousForeground, bool restoreMainWindow)
+    {
+        string toastText;
+        try
+        {
+            using var bitmap = capture.CaptureRegion(region);
+            var descriptor = history.Save(bitmap);
+            try
+            {
+                var report = await OcrService.RecognizeAsync(descriptor.Path);
+                ClipboardService.CopyText(report.Text);
+                toastText = $"已提取并复制 {report.Text.Length} 个字，可直接 Ctrl+V";
+            }
+            catch
+            {
+                ClipboardService.CopyImage(bitmap);
+                toastText = "未识别到清晰文字，已改为复制图片（可直接粘贴）";
+            }
+        }
+        catch (Exception error)
+        {
+            lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
+            Show();
+            MessageBox.Show(this, error.Message, "截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        RestoreAfterCapture(previousForeground, restoreMainWindow);
+        CopyToastForm.ShowBriefly(toastText);
+    }
+
+    private void RestoreAfterCapture(IntPtr previousForeground, bool wasMainVisible)
+    {
+        if (previousForeground != IntPtr.Zero && previousForeground != Handle && IsWindow(previousForeground))
+        {
+            RestorePreviousForeground(previousForeground);
+            return;
+        }
+        if (wasMainVisible)
+        {
+            Show();
+            Activate();
+        }
+        else
+        {
+            Hide();
+        }
+    }
+
     private void RestorePreviousForeground(IntPtr hwnd)
     {
         if (hwnd == IntPtr.Zero || hwnd == Handle || !IsWindow(hwnd)) return;
+        TryFocusWindow(hwnd);
+        if (GetForegroundWindow() != hwnd)
+        {
+            SwitchToThisWindow(hwnd, true);
+            TryFocusWindow(hwnd);
+        }
+    }
+
+    private void TryFocusWindow(IntPtr hwnd)
+    {
         uint fgPid;
         var fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out fgPid);
         uint targetPid;
