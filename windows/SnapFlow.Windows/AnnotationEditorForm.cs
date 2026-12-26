@@ -45,7 +45,7 @@ public sealed class AnnotationEditorForm : Form
     private readonly Bitmap image;
     private readonly List<IAnnotation> annotations = new();
     private readonly PictureBox canvas = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(24, 27, 34) };
-    private readonly ToolStripStatusLabel status = new("选择文字或箭头工具；所有处理均在本机完成。");
+    private readonly ToolStripStatusLabel status = new("原图已在剪贴板可直接粘贴；画完按 Enter 复制标注图并关闭，Esc 关闭。");
     private string tool = "Arrow";
     private string? historyPath;
     private bool dirty;
@@ -64,10 +64,10 @@ public sealed class AnnotationEditorForm : Form
         Size = new Size(1100, 800);
         KeyPreview = true;
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), WrapContents = true };
+        toolbar.Controls.Add(MakeButton("完成并复制 (Enter)", CompleteAndCopy));
         toolbar.Controls.Add(MakeButton("文字", () => { tool = "Text"; status.Text = "在图片上点击，输入多行文字。"; }));
         toolbar.Controls.Add(MakeButton("箭头", () => { tool = "Arrow"; status.Text = "拖拽绘制箭头。"; }));
         toolbar.Controls.Add(MakeButton("撤销", Undo));
-        toolbar.Controls.Add(MakeButton("完成并复制", CompleteAndCopy));
         toolbar.Controls.Add(MakeButton("复制文件", CopyFile));
         toolbar.Controls.Add(MakeButton("提取文字", () => _ = RunOcrAsync()));
         toolbar.Controls.Add(MakeButton("保存 PNG", () => Save("png")));
@@ -285,9 +285,29 @@ public sealed class AnnotationEditorForm : Form
         }
     }
 
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        try { ClipboardService.CopyImage(image); }
+        catch { }
+        status.Text = "原图已在剪贴板可直接粘贴；画完按 Enter 复制标注图并关闭，Esc 关闭。";
+    }
+
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if ((e.KeyCode == Keys.Enter && !e.Control && !e.Alt && !e.Shift) || (e.Control && e.KeyCode == Keys.C))
+        {
+            CompleteAndCopy();
+            e.SuppressKeyPress = true;
+            return;
+        }
+        if (e.KeyCode == Keys.Escape)
+        {
+            Close();
+            e.SuppressKeyPress = true;
+            return;
+        }
         if (e.Control && e.KeyCode == Keys.S) { Save("png"); e.SuppressKeyPress = true; }
         if (e.Control && e.KeyCode == Keys.Z) { Undo(); e.SuppressKeyPress = true; }
     }

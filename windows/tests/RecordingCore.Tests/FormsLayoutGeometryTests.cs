@@ -34,12 +34,71 @@ public static class FormsLayoutGeometryTests
                     }
                 }
             }
+            using var shot = new RegionSelectionForm(CaptureMode.Screenshot);
+            _ = shot.Handle;
+            ForceHandles(shot);
+            shot.PerformLayout();
+            foreach (Control c in shot.Controls)
+            {
+                if (c is Panel hp && hp.BackColor == Color.White)
+                {
+                    Program.Assert(hp.Height <= 42, $"hint panel compact height, got {hp.Height}");
+                }
+                if (c is Panel tp && tp.BackColor == Color.FromArgb(0x22, 0x25, 0x2B))
+                {
+                    var activeItems = new List<Control>();
+                    foreach (Control item in tp.Controls)
+                    {
+                        if (item is ComboBox || item is Label) continue;
+                        activeItems.Add(item);
+                    }
+                    for (int i = 0; i < activeItems.Count; i++)
+                    for (int j = i + 1; j < activeItems.Count; j++)
+                    {
+                        Program.Assert(!activeItems[i].Bounds.IntersectsWith(activeItems[j].Bounds),
+                            $"screenshot toolbar overlap: '{activeItems[i].Text}' {activeItems[i].Bounds} vs '{activeItems[j].Text}' {activeItems[j].Bounds}");
+                    }
+                    foreach (var b in activeItems.OfType<Button>())
+                    {
+                        var tw = TextRenderer.MeasureText(b.Text, b.Font, Size.Empty, TextFormatFlags.SingleLine).Width;
+                        Program.Assert(tw + 8 <= b.ClientSize.Width, $"button text fits: '{b.Text}' textW={tw} clientW={b.ClientSize.Width}");
+                        Program.Assert(b.Right <= tp.ClientSize.Width + 1, $"button inside toolPanel: '{b.Text}' {b.Bounds} in {tp.ClientSize}");
+                    }
+                }
+            }
+        }));
+        Program.Run("RegionSelection_DragThroughToolbarKeepsSelectionAndReleasesCapture", () => OnSta(() =>
+        {
+            using var f = new RegionSelectionForm(CaptureMode.Screenshot);
+            _ = f.Handle;
+            var vs = SystemInformation.VirtualScreen;
+            var start = new Point(vs.Left + 300, vs.Top + 250);
+            var end = new Point(vs.Left + 900, vs.Top + 950);
+            var p0 = f.PointToClient(start);
+            var p1 = f.PointToClient(end);
+            InvokeMouse(f, "OnMouseDown", new MouseEventArgs(MouseButtons.Left, 1, p0.X, p0.Y, 0));
+            for (var i = 1; i <= 10; i++)
+            {
+                var x = p0.X + (p1.X - p0.X) * i / 10;
+                var y = p0.Y + (p1.Y - p0.Y) * i / 10;
+                InvokeMouse(f, "OnMouseMove", new MouseEventArgs(MouseButtons.Left, 0, (int)x, (int)y, 0));
+            }
+            InvokeMouse(f, "OnMouseUp", new MouseEventArgs(MouseButtons.Left, 1, p1.X, p1.Y, 0));
+            Program.Assert(f.SelectedRegion.Width == 600 && f.SelectedRegion.Height == 700, $"selection exact after crossing toolbar: {f.SelectedRegion}");
+            Program.Assert(!f.Capture, "mouse capture released after mouse up");
+            Program.Assert(!f.Visible, "drag simulation never shows form");
         }));
         Program.Run("FormsLayout_Dock_NoClippedTextOrOverlapOrOutOfParent", () => OnSta(() =>
         {
             using var dummy = new FakeSession();
             CheckForm(new RecordingControlForm(dummy, TimeSpan.FromSeconds(86400), "腾讯会议", new Rectangle(110, 66, 1000, 646)));
         }));
+    }
+
+    private static void InvokeMouse(Form form, string name, MouseEventArgs e)
+    {
+        var m = form.GetType().GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        m!.Invoke(form, new object[] { e });
     }
 
     private static RecordingDescriptor SampleDescriptor() =>

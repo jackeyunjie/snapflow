@@ -1,4 +1,5 @@
 using System.Collections.Specialized;
+using System.Runtime.InteropServices;
 
 namespace SnapFlow.Windows;
 
@@ -6,8 +7,22 @@ public static class ClipboardService
 {
     public static void CopyImage(Bitmap image)
     {
-        using var copy = new Bitmap(image);
-        Clipboard.SetImage(copy);
+        Exception? lastError = null;
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                using var copy = new Bitmap(image);
+                Clipboard.SetImage(copy);
+                return;
+            }
+            catch (ExternalException error)
+            {
+                lastError = error;
+                Thread.Sleep(60);
+            }
+        }
+        throw new InvalidOperationException("剪贴板正被其他程序占用，请稍后重试截图。", lastError);
     }
 
     public static void CopyFiles(IReadOnlyList<string> paths)

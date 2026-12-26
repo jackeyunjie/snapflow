@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+
 namespace SnapFlow.Windows;
 
 public sealed class RegionSelectionForm : Form
@@ -6,6 +8,7 @@ public sealed class RegionSelectionForm : Form
     private Rectangle selected;
     private bool dragging;
     private bool moving;
+    private bool closing;
     private int resizeEdges;
     private Point moveOffset;
 
@@ -16,6 +19,7 @@ public sealed class RegionSelectionForm : Form
     private readonly ComboBox audioSelector = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 168, BackColor = Color.FromArgb(0x2F, 0x34, 0x3E), ForeColor = Color.White };
     private readonly Label noLimitLabel = new() { TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(0x7E, 0xE2, 0xA8), BackColor = Color.FromArgb(0x1E, 0x3B, 0x2C), Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold), Height = 28 };
     private readonly Button confirm = new() { FlatStyle = FlatStyle.Flat, ForeColor = Color.White, Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold), Size = new Size(128, 38) };
+    private readonly Button btnAnnotate = new() { Text = "标注", FlatStyle = FlatStyle.Flat, Size = new Size(68, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button btnFullscreen = new() { Text = "全屏", FlatStyle = FlatStyle.Flat, Size = new Size(62, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button btnCancel = new() { Text = "取消", FlatStyle = FlatStyle.Flat, Size = new Size(54, 34), BackColor = Color.FromArgb(0x2B, 0x2F, 0x38), ForeColor = Color.White };
     private readonly Button[] modeButtons = new Button[4];
@@ -24,6 +28,7 @@ public sealed class RegionSelectionForm : Form
 
     public Rectangle SelectedRegion => selected;
     public CaptureMode SelectedMode { get; private set; }
+    public bool AnnotateRequested { get; private set; }
     public int SelectedDurationSeconds => SelectedMode == CaptureMode.Mp4 ? RecordingUxPlanner.ManualStopMp4DurationSeconds : 120;
     public RecordingAudioMode SelectedAudioMode => SelectedMode == CaptureMode.Mp4 && audioSelector.SelectedItem is AudioChoice choice
         ? choice.Mode
@@ -78,9 +83,11 @@ public sealed class RegionSelectionForm : Form
             LayoutOverlays();
             Invalidate();
         };
+        btnAnnotate.FlatAppearance.BorderColor = Color.FromArgb(0x4C, 0x52, 0x60);
+        btnAnnotate.Click += (_, _) => { AnnotateRequested = true; Confirm(); };
         btnCancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
-        toolPanel.Controls.AddRange(new Control[] { audioSelector, noLimitLabel, btnFullscreen, confirm, btnCancel });
+        toolPanel.Controls.AddRange(new Control[] { audioSelector, noLimitLabel, btnAnnotate, btnFullscreen, confirm, btnCancel });
         hintPanel.Controls.Add(hintLabel);
         Controls.Add(toolPanel);
         Controls.Add(hintPanel);
@@ -115,49 +122,70 @@ public sealed class RegionSelectionForm : Form
         noLimitLabel.ForeColor = SelectedMode == CaptureMode.Gif ? Color.FromArgb(0xFF, 0xD6, 0x66) : Color.FromArgb(0x7E, 0xE2, 0xA8);
         noLimitLabel.BackColor = SelectedMode == CaptureMode.Gif ? Color.FromArgb(0x3B, 0x2E, 0x1A) : Color.FromArgb(0x1E, 0x3B, 0x2C);
 
+        var isShot = SelectedMode == CaptureMode.Screenshot;
+        var isMp4 = SelectedMode == CaptureMode.Mp4;
+        var showNoLimit = SelectedMode is CaptureMode.Mp4 or CaptureMode.Gif;
+        btnAnnotate.Visible = isShot;
         confirm.Text = SelectedMode switch
         {
-            CaptureMode.Screenshot => "✓ 完成截图",
+            CaptureMode.Screenshot => "✓ 完成复制",
             CaptureMode.Scroll => "✓ 开始长截图",
             CaptureMode.Mp4 => "● 开始录制",
             CaptureMode.Gif => "✓ 开始 GIF",
             _ => "开始"
         };
-        confirm.BackColor = SelectedMode == CaptureMode.Mp4 ? Color.FromArgb(0xF5, 0x4A, 0x45) : Color.FromArgb(0x33, 0x70, 0xFF);
+        confirm.BackColor = isMp4 ? Color.FromArgb(0xF5, 0x4A, 0x45) : Color.FromArgb(0x33, 0x70, 0xFF);
 
         hintLabel.Text = SelectedMode switch
         {
             CaptureMode.Mp4 => "提示：松手不会开录 · 拖边角可微调 · 点「开始录制」或按 Enter",
             CaptureMode.Gif => "提示：松手不会自动开始 · 调好选框后点开始（最长 2 分钟）",
             CaptureMode.Scroll => "提示：拖拽框选 · 拖动边角或框内移动调整 · Enter 开始 · Esc 取消",
-            _ => "提示：拖拽框选 · 拖动边角或框内移动调整 · Enter 确认 · Esc 取消"
+            _ => "双击/Enter 复制 · 空格标注 · Esc 取消"
         };
 
+        foreach (var b in modeButtons) FitButton(b, 62);
+        FitButton(btnAnnotate, 68);
+        FitButton(btnFullscreen, 62);
+        FitButton(btnCancel, 54);
+        confirm.Width = Math.Max(128, MeasureTextWidth(confirm.Text, confirm.Font) + 26);
+
         var x = 10;
-        foreach (var b in modeButtons) { b.Location = new Point(x, 12); x += 66; }
-        if (audioSelector.Visible) { audioSelector.Location = new Point(x + 4, 14); x += 180; }
-        if (noLimitLabel.Visible)
+        foreach (var b in modeButtons) { b.Location = new Point(x, 12); x += b.Width + 6; }
+        if (isMp4) { audioSelector.Location = new Point(x + 4, 14); x += 180; }
+        if (showNoLimit)
         {
             var lw = SelectedMode == CaptureMode.Gif ? 126 : 118;
             noLimitLabel.Size = new Size(lw, 28);
             noLimitLabel.Location = new Point(x, 15);
             x += lw + 8;
         }
-        btnFullscreen.Location = new Point(x + 4, 12); x += 62 + 12;
-        confirm.Location = new Point(x, 10); x += 128 + 8;
-        btnCancel.Location = new Point(x, 12); x += 54 + 12;
-        toolPanel.Width = x + 2;
+        var annotateX = x;
+        if (isShot) x += btnAnnotate.Width + 8;
+        btnFullscreen.Location = new Point(x + 2, 12); x += btnFullscreen.Width + 10;
+        confirm.Location = new Point(x, 10); x += confirm.Width + 8;
+        btnAnnotate.Location = isShot ? new Point(annotateX, 12) : new Point(confirm.Location.X, 12);
+        btnCancel.Location = new Point(x, 12); x += btnCancel.Width + 10;
+        toolPanel.Width = x;
         toolPanel.Height = 58;
         LayoutOverlays();
     }
 
+    private static int MeasureTextWidth(string text, Font font) =>
+        TextRenderer.MeasureText(text, font, Size.Empty, TextFormatFlags.SingleLine).Width;
+
+    private static void FitButton(Button button, int minWidth) =>
+        button.Width = Math.Max(minWidth, MeasureTextWidth(button.Text, button.Font) + 20);
+
     private void LayoutOverlays()
     {
-        var wa = Screen.FromRectangle(selected.Width > 0 ? selected : new Rectangle(Cursor.Position, Size.Empty)).WorkingArea;
-        var (tbS, hintS, errS) = RecordingUxPlanner.ComputeSelectionOverlays(wa, selected, toolPanel.Width, toolPanel.Height);
+        var hasBox = selected.Width >= 4 && selected.Height >= 4;
+        var wa = Screen.FromRectangle(hasBox ? selected : new Rectangle(Cursor.Position, Size.Empty)).WorkingArea;
+        var (tbS, hintS, errS) = RecordingUxPlanner.ComputeSelectionOverlays(wa, hasBox ? selected : (Rectangle?)null, toolPanel.Width, toolPanel.Height);
         toolPanel.Location = PointToClient(tbS.Location);
 
-        hintPanel.Width = Math.Max(1, Math.Min(hintS.Width, TextRenderer.MeasureText(hintLabel.Text, hintLabel.Font).Width + 32));
+        hintPanel.Width = Math.Max(1, Math.Min(hintS.Width, MeasureTextWidth(hintLabel.Text, hintLabel.Font) + 32));
+        hintPanel.Height = Math.Min(42, Math.Max(30, hintS.Height > 0 ? hintS.Height : 36));
         var hintPt = PointToClient(hintS.Location);
         var centeredX = toolPanel.Left + (toolPanel.Width - hintPanel.Width) / 2;
         hintPt.X = Math.Max(8, Math.Min(Math.Max(8, ClientSize.Width - hintPanel.Width - 8), centeredX));
@@ -181,6 +209,7 @@ public sealed class RegionSelectionForm : Form
         var current = PointToScreen(e.Location);
         var handleEdges = HitHandle(current);
         errorLabel.Visible = false;
+        Capture = true;
         if (handleEdges != 0)
         {
             resizeEdges = handleEdges;
@@ -275,8 +304,21 @@ public sealed class RegionSelectionForm : Form
         dragging = false;
         moving = false;
         resizeEdges = 0;
+        Capture = false;
         LayoutOverlays();
         Invalidate();
+    }
+
+    protected override void OnMouseDoubleClick(MouseEventArgs e)
+    {
+        base.OnMouseDoubleClick(e);
+        if (e.Button != MouseButtons.Left || SelectedMode != CaptureMode.Screenshot) return;
+        var current = PointToScreen(e.Location);
+        if (selected.Width >= 4 && selected.Height >= 4 && selected.Contains(current))
+        {
+            AnnotateRequested = false;
+            Confirm();
+        }
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
@@ -284,13 +326,22 @@ public sealed class RegionSelectionForm : Form
         base.OnKeyDown(e);
         if (e.KeyCode == Keys.Escape)
         {
+            e.SuppressKeyPress = true;
             DialogResult = DialogResult.Cancel;
             Close();
+            return;
+        }
+        if (e.KeyCode == Keys.Space && !e.Control && !e.Alt && !e.Shift && SelectedMode == CaptureMode.Screenshot)
+        {
+            AnnotateRequested = true;
+            Confirm();
+            e.SuppressKeyPress = true;
             return;
         }
         if (e.KeyCode == Keys.Enter)
         {
             Confirm();
+            e.SuppressKeyPress = true;
             return;
         }
         if (selected.Width >= 4 && selected.Height >= 4)
@@ -313,6 +364,7 @@ public sealed class RegionSelectionForm : Form
 
     private void Confirm()
     {
+        if (closing) return;
         if (selected.Width < 4 || selected.Height < 4)
         {
             errorLabel.Visible = true;
@@ -321,8 +373,24 @@ public sealed class RegionSelectionForm : Form
             Invalidate();
             return;
         }
+        closing = true;
         DialogResult = DialogResult.OK;
         Close();
+    }
+
+    protected override bool ProcessDialogKey(Keys keyData)
+    {
+        if ((keyData & Keys.KeyCode) == Keys.Enter)
+        {
+            Confirm();
+            return true;
+        }
+        if ((keyData & Keys.KeyCode) == Keys.Escape)
+        {
+            if (!closing) { closing = true; DialogResult = DialogResult.Cancel; Close(); }
+            return true;
+        }
+        return base.ProcessDialogKey(keyData);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -370,6 +438,32 @@ public sealed class RegionSelectionForm : Form
         new Point(r.Right, r.Top + r.Height / 2), new Point(r.Right, r.Bottom), new Point(r.Left + r.Width / 2, r.Bottom),
         new Point(r.Left, r.Bottom), new Point(r.Left, r.Top + r.Height / 2)
     };
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ForceKeyboardFocus();
+    }
+
+    private void ForceKeyboardFocus()
+    {
+        var foreground = GetForegroundWindow();
+        uint fgPid;
+        var fgThread = GetWindowThreadProcessId(foreground, out fgPid);
+        var currentThread = GetCurrentThreadId();
+        if (fgThread != currentThread && fgThread != 0) AttachThreadInput(currentThread, fgThread, true);
+        SetForegroundWindow(Handle);
+        SetActiveWindow(Handle);
+        Activate();
+        if (fgThread != currentThread && fgThread != 0) AttachThreadInput(currentThread, fgThread, false);
+    }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr SetActiveWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
 
     protected override void OnFormClosing(FormClosingEventArgs e)
     {

@@ -24,6 +24,7 @@ public sealed class MainForm : Form
     private readonly MediaHistory mediaHistory = new();
     private readonly HotkeyService hotkeys = new();
     private IRecordingSession? activeRecorder;
+    private RegionSelectionForm? activeRegionPicker;
     private RecordingControlForm? recordingControl;
     private long activeRecordingHwnd;
     private System.Windows.Forms.Timer? windowGuardTimer;
@@ -56,7 +57,7 @@ public sealed class MainForm : Form
         var row2 = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Margin = new Padding(0), Padding = new Padding(0) };
         row2.Controls.Add(Button("长截图", (_, _) => StartAreaCapture(CaptureMode.Scroll)));
         row2.Controls.Add(Button("窗口截图", CaptureWindow));
-        row2.Controls.Add(Button("全屏截图", async (_, _) => await CaptureImage(() => capture.CaptureFullscreen())));
+        row2.Controls.Add(Button("全屏截图", async (_, _) => await CaptureQuickScreenshotAsync(() => capture.CaptureFullscreen(), false, IntPtr.Zero, true)));
         row2.Controls.Add(Button("区域截图", CaptureArea));
         row2.Controls.Add(Button("GIF 动图", (_, _) => StartAreaCapture(CaptureMode.Gif)));
         row2.Controls.Add(Button("表格出图 Ctrl+Alt+T", async (_, _) => await RunTableShot(false)));
@@ -175,7 +176,9 @@ public sealed class MainForm : Form
         using var picker = new WindowPickerForm(capture.ListWindows());
         if (picker.ShowDialog(this) != DialogResult.OK || picker.SelectedWindow is null) return;
         var id = picker.SelectedWindow.Id;
-        await CaptureImage(() => capture.CaptureWindow(id));
+        Hide();
+        await Task.Delay(150);
+        await CaptureQuickScreenshotAsync(() => capture.CaptureWindow(id), false, IntPtr.Zero, true);
     }
 
     private void CaptureArea(object? sender, EventArgs e) => StartAreaCapture(CaptureMode.Screenshot);
@@ -208,26 +211,47 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "当前正在录制中，请先停止并保存当前录屏。", "录制中", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
+        if (activeRegionPicker is { IsDisposed: false })
+        {
+            RestorePreviousForeground(activeRegionPicker.Handle);
+            return;
+        }
+        var wasVisible = Visible && WindowState != FormWindowState.Minimized;
+        var previousForeground = GetForegroundWindow();
         Hide();
         Rectangle region;
         CaptureMode mode;
         RecordingAudioMode audio;
+        bool annotate;
         using (var picker = new RegionSelectionForm(initialMode))
         {
-            if (picker.ShowDialog() != DialogResult.OK) { Show(); return; }
+            activeRegionPicker = picker;
+            try
+            {
+                if (picker.ShowDialog() != DialogResult.OK)
+                {
+                    if (wasVisible) Show(); else RestorePreviousForeground(previousForeground);
+                    return;
+                }
+            }
+            finally
+            {
+                activeRegionPicker = null;
+            }
             region = picker.SelectedRegion;
             mode = picker.SelectedMode;
             audio = picker.SelectedAudioMode;
+            annotate = picker.AnnotateRequested;
         }
-        await DispatchManualSelectionAsync(region, mode, audio);
+        await DispatchManualSelectionAsync(region, mode, audio, annotate, previousForeground, wasVisible);
     }
 
-    private async Task DispatchManualSelectionAsync(Rectangle region, CaptureMode mode, RecordingAudioMode audio)
+    private async Task DispatchManualSelectionAsync(Rectangle region, CaptureMode mode, RecordingAudioMode audio, bool annotate = false, IntPtr previousForeground = default, bool restoreMainWindow = true)
     {
         var displayIndex = DisplayIndexForRectangle(region);
         if (mode == CaptureMode.Screenshot)
         {
-            await CaptureImage(() => capture.CaptureRegion(region), hideWindow: false);
+            await CaptureQuickScreenshotAsync(() => capture.CaptureRegion(region), annotate, previousForeground, restoreMainWindow);
             return;
         }
         if (mode == CaptureMode.Scroll)
@@ -505,6 +529,10 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool BringWindowToTop(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
     private void OpenHotkeySettings(object? sender, EventArgs e)
@@ -515,29 +543,46 @@ public sealed class MainForm : Form
         catch (Exception error) { MessageBox.Show(this, error.Message, "快捷键设置", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
-    private async Task CaptureImage(Func<Bitmap> action, bool hideWindow = true)
+    private Task CaptureQuickScreenshotAsync(Func<Bitmap> action, bool annotate, IntPtr previousForeground, bool restoreMainWindow)
     {
         try
         {
-            if (hideWindow)
-            {
-                Hide();
-                await Task.Delay(250);
-            }
             using var bitmap = action();
-            var descriptor = history.Save(bitmap);
-            var editor = new AnnotationEditorForm(new Bitmap(bitmap), descriptor.Path);
-            editor.Show(this);
+            string? savedPath = null;
+            try { savedPath = history.Save(bitmap).Path; } catch { }
+            ClipboardService.CopyImage(bitmap);
+            if (annotate)
+            {
+                using var editor = new AnnotationEditorForm(new Bitmap(bitmap), savedPath);
+                editor.ShowDialog();
+            }
+            if (restoreMainWindow) Show();
+            else RestorePreviousForeground(previousForeground);
+            CopyToastForm.ShowBriefly();
         }
         catch (Exception error)
         {
             lastErrorText = FeedbackInfoBuilder.Sanitize(error.Message);
+            Show();
             MessageBox.Show(this, error.Message, "截图失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
-        finally
-        {
-            Show();
-        }
+        return Task.CompletedTask;
+    }
+
+    private void RestorePreviousForeground(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || hwnd == Handle || !IsWindow(hwnd)) return;
+        uint fgPid;
+        var fgThread = GetWindowThreadProcessId(GetForegroundWindow(), out fgPid);
+        uint targetPid;
+        var targetThread = GetWindowThreadProcessId(hwnd, out targetPid);
+        var currentThread = GetCurrentThreadId();
+        if (fgThread != currentThread && fgThread != 0) AttachThreadInput(currentThread, fgThread, true);
+        if (targetThread != currentThread && targetThread != 0) AttachThreadInput(currentThread, targetThread, true);
+        BringWindowToTop(hwnd);
+        SetForegroundWindow(hwnd);
+        if (fgThread != currentThread && fgThread != 0) AttachThreadInput(currentThread, fgThread, false);
+        if (targetThread != currentThread && targetThread != 0) AttachThreadInput(currentThread, targetThread, false);
     }
 
     private void OpenHistory(object? sender, EventArgs e)
