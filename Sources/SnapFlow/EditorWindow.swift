@@ -6,6 +6,8 @@ import UniformTypeIdentifiers
 final class EditorWindowController: NSWindowController, NSWindowDelegate {
     let captureDocument: CaptureDocument
     var onClose: (() -> Void)?
+    var restoreFocusApp: NSRunningApplication?
+    private var keyMonitor: Any?
     private let sourceName: String
 
     init(item: CaptureItem) throws {
@@ -52,6 +54,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             onExport: { [weak self] type in self?.export(type) },
             onSaveProject: { [weak self] in self?.saveProject() },
             onCopy: { [weak self] in self?.copyImage() },
+            onCopyAndClose: { [weak self] in self?.copyAndClose() },
             onOCR: { [weak self] in self?.performOCR(copyForAI: false) },
             onCopyForAI: { [weak self] in self?.performOCR(copyForAI: true) }
         )
@@ -59,6 +62,8 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func present() {
+        CaptureStore.shared.copyImageToPasteboard(captureDocument.image)
+        installKeyMonitorIfNeeded()
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.center()
@@ -66,15 +71,62 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
+        let targetApp = restoreFocusApp
+        restoreFocusApp = nil
         onClose?()
+        if let targetApp, !targetApp.isTerminated {
+            targetApp.activate(options: [])
+        }
+    }
+
+    private func installKeyMonitorIfNeeded() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, let window = self.window, window.isVisible, window.isKeyWindow, event.window === window else {
+                return event
+            }
+            let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            let textEditing = self.isTextEditing(in: window)
+            if event.keyCode == 36 || event.keyCode == 76 {
+                if flags == .command, !textEditing {
+                    self.copyAndClose()
+                    return nil
+                }
+                if flags.isEmpty, !textEditing, self.captureDocument.pendingCrop == nil {
+                    self.copyAndClose()
+                    return nil
+                }
+            }
+            if event.keyCode == 53, flags.isEmpty, self.captureDocument.pendingCrop == nil {
+                window.close()
+                return nil
+            }
+            if event.keyCode == 8, flags == .command, !textEditing {
+                self.copyAndClose()
+                return nil
+            }
+            return event
+        }
+    }
+
+    private func isTextEditing(in window: NSWindow) -> Bool {
+        guard let responder = window.firstResponder else { return false }
+        return responder is NSTextView || responder is NSTextField
     }
 
     private func copyImage() {
         let output = CaptureRenderer.render(document: captureDocument)
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.writeObjects([output])
-        captureDocument.status = "已复制当前效果图"
+        let copied = CaptureStore.shared.copyImageToPasteboard(output)
+        captureDocument.status = copied ? "已复制当前效果图" : "复制失败，请重试"
+    }
+
+    private func copyAndClose() {
+        copyImage()
+        window?.close()
     }
 
     private func export(_ type: EditorExportType) {
@@ -151,6 +203,7 @@ private struct EditorView: View {
     let onExport: (EditorExportType) -> Void
     let onSaveProject: () -> Void
     let onCopy: () -> Void
+    let onCopyAndClose: () -> Void
     let onOCR: () -> Void
     let onCopyForAI: () -> Void
 
@@ -213,12 +266,14 @@ private struct EditorView: View {
             Divider()
 
             HStack(spacing: 10) {
-                Text(document.status.isEmpty ? "本机编辑 · 不上传" : document.status)
+                Text(document.status.isEmpty ? "原图已复制保底 · Return 复制并关闭 · Esc 关闭保留保底图" : document.status)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer()
-                Button("复制", action: onCopy)
+                Button("完成并复制 (Return)", action: onCopyAndClose)
+                    .buttonStyle(.borderedProminent)
+                    .help("复制当前效果图并关闭编辑器（快捷键 Return / Cmd+Return；未选中文字时 Cmd+C 同效）")
                 Button("OCR", action: onOCR)
                 Button("复制给 AI", action: onCopyForAI)
                 Button("保存项目", action: onSaveProject)

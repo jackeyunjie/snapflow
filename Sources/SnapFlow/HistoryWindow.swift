@@ -102,7 +102,7 @@ private struct HistoryView: View {
                     LazyVGrid(columns: columns, spacing: 18) {
                         ForEach(model.items) { item in
                             HistoryCard(item: item, onCopy: {
-                                model.status = CaptureStore.shared.copyToPasteboard(item) ? "PNG 与文件已复制" : "复制失败，请重试"
+                                model.status = CaptureStore.shared.copyToPasteboard(item) ? "已复制图片，可直接粘贴" : "复制失败，请重试"
                             }, onEdit: { onEdit(item) }, onPin: { onPin(item) }, onDelete: { model.delete(item) })
                         }
                     }

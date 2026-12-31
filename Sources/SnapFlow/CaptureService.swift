@@ -33,12 +33,17 @@ final class CaptureService: NSObject {
         }
     }
 
-    func captureArea(preferScrollCapture: Bool = false) {
-        let token = begin { [weak self] in self?.captureArea(preferScrollCapture: preferScrollCapture) }
+    func captureArea(preferScrollCapture: Bool = false, preferredAction: AreaActionKind = .copyImage) {
+        if let existing = selectionWindow, existing.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            existing.makeKeyAndOrderFront(nil)
+            return
+        }
+        let token = begin { [weak self] in self?.captureArea(preferScrollCapture: preferScrollCapture, preferredAction: preferredAction) }
         Task { @MainActor in
             do {
                 let screen = try currentScreen()
-                try await self.showAreaWindow(screen: screen, presetLocalRect: nil, preferScrollCapture: preferScrollCapture, token: token)
+                try await self.showAreaWindow(screen: screen, presetLocalRect: nil, preferScrollCapture: preferScrollCapture, preferredAction: preferredAction, token: token)
             } catch {
                 guard token == generation else { return }
                 self.onFailure?(self.mapped(error))
@@ -225,7 +230,7 @@ final class CaptureService: NSObject {
         }
     }
 
-    private func showAreaWindow(screen: NSScreen, presetLocalRect: CGRect?, preferScrollCapture: Bool, token: UInt) async throws {
+    private func showAreaWindow(screen: NSScreen, presetLocalRect: CGRect?, preferScrollCapture: Bool, preferredAction: AreaActionKind = .copyImage, token: UInt) async throws {
         guard token == generation else { return }
         let background = try await captureDisplay(screen: screen)
         guard token == generation else { return }
@@ -243,6 +248,7 @@ final class CaptureService: NSObject {
             screen: screen,
             image: background,
             preferScrollCapture: preferScrollCapture,
+            preferredAction: preferredAction,
             initialSelection: presetLocalRect,
             windowHints: hints,
             onScrollCapture: { [weak self] rect in
@@ -281,7 +287,8 @@ final class CaptureService: NSObject {
             if let selection {
                 self.onCapture?(CaptureResult(
                     image: selection.image, source: .area, region: selection.region,
-                    displayID: screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+                    displayID: screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32,
+                    actionKind: selection.actionKind
                 ))
             } else {
                 self.onCancel?()

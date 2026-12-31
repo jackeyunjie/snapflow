@@ -196,17 +196,25 @@ enum CaptureSource: String, Codable {
     case scrolling
 }
 
+enum AreaActionKind: String, Codable {
+    case copyImage
+    case annotate
+    case ocrText
+}
+
 struct CaptureResult {
     let image: NSImage
     let source: CaptureSource
     let region: CGRect?
     let displayID: UInt32?
+    let actionKind: AreaActionKind
 
-    init(image: NSImage, source: CaptureSource, region: CGRect? = nil, displayID: UInt32? = nil) {
+    init(image: NSImage, source: CaptureSource, region: CGRect? = nil, displayID: UInt32? = nil, actionKind: AreaActionKind = .copyImage) {
         self.image = image
         self.source = source
         self.region = region
         self.displayID = displayID
+        self.actionKind = actionKind
     }
 }
 

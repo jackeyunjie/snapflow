@@ -8,17 +8,39 @@ final class RecordingPickerViewModel: ObservableObject {
     @Published var windows: [WindowCardModel] = []
     @Published var searchText: String = ""
     @Published var selectedChoice: RecordingChoice?
+    @Published var smartCandidates: [SmartRegionCandidate] = []
+    @Published var selectedSmartID: String?
     @Published var recommendedChoice: RecordingChoice?
     @Published var audioMode: RecordingAudioMode = .system
     @Published var sizeCap: RecordingSizeCap = .original
     @Published var showsCursor: Bool = true
+    @Published var autoStopMode: RecordingAutoStopMode = RecordingAutoStopPreferences.mode {
+        didSet { RecordingAutoStopPreferences.mode = autoStopMode }
+    }
+    @Published var autoStopSeconds: Double = RecordingAutoStopPreferences.seconds {
+        didSet { RecordingAutoStopPreferences.seconds = autoStopSeconds }
+    }
     @Published var isLoading = true
 
     private var initialSelectionApplied = false
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
     var currentConfig: RecordingSessionConfig {
-        RecordingSessionConfig(audioMode: audioMode, sizeCap: sizeCap, showsCursor: showsCursor)
+        RecordingSessionConfig(
+            audioMode: audioMode, sizeCap: sizeCap, showsCursor: showsCursor,
+            autoStopMode: autoStopMode,
+            autoStopSeconds: max(5, min(7200, autoStopSeconds))
+        )
+    }
+
+    var autoStopSummaryText: String {
+        switch autoStopMode {
+        case .manual:
+            return "不限分钟，手动停止保存"
+        case .duration:
+            let sec = max(5, Int(autoStopSeconds.rounded()))
+            return "定时自动停（\(sec)秒后自动保存）"
+        }
     }
 
     var filteredWindows: [WindowCardModel] {
@@ -31,7 +53,17 @@ final class RecordingPickerViewModel: ObservableObject {
     }
 
     func restoreRecommendation() {
+        selectedSmartID = nil
         selectedChoice = recommendedChoice
+    }
+
+    func applySmartCandidates(_ list: [SmartRegionCandidate]) {
+        smartCandidates = list
+    }
+
+    func applySmartCandidate(_ c: SmartRegionCandidate) {
+        selectedSmartID = c.id
+        selectedChoice = c.choice
     }
 
     func applyScreenList(_ screenList: [NSScreen] = NSScreen.screens) {
@@ -158,6 +190,7 @@ final class RecordingPickerWindowController: NSWindowController, NSWindowDelegat
     let viewModel = RecordingPickerViewModel()
     var onStart: ((RecordingChoice, RecordingSessionConfig) -> Void)?
     var onPickArea: ((RecordingSessionConfig) -> Void)?
+    var onRepeatLastArea: ((RecordingSessionConfig) -> Void)?
     var onCancel: (() -> Void)?
     let frontmostPIDHint: Int32?
 
@@ -177,6 +210,7 @@ final class RecordingPickerWindowController: NSWindowController, NSWindowDelegat
             viewModel: viewModel,
             onStart: { [weak self] choice, config in self?.onStart?(choice, config) },
             onPickArea: { [weak self] config in self?.onPickArea?(config) },
+            onRepeatLastArea: { [weak self] config in self?.onRepeatLastArea?(config) },
             onCancel: { [weak self] in
                 self?.close()
                 self?.onCancel?()
@@ -203,6 +237,7 @@ private struct RecordingPickerView: View {
     @ObservedObject var viewModel: RecordingPickerViewModel
     let onStart: (RecordingChoice, RecordingSessionConfig) -> Void
     let onPickArea: (RecordingSessionConfig) -> Void
+    var onRepeatLastArea: (RecordingSessionConfig) -> Void = { _ in }
     let onCancel: () -> Void
 
     private let columns = [GridItem(.adaptive(minimum: 250, maximum: 310), spacing: 14)]
@@ -248,6 +283,23 @@ private struct RecordingPickerView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
+                    if !viewModel.smartCandidates.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                Text("智能备选区域").font(.headline)
+                                Text("看缩略图挑范围：单击选中，双击直接开录（避免录进侧栏/聊天列表）")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 12) {
+                                    ForEach(viewModel.smartCandidates) { cand in
+                                        smartRegionCard(cand)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("屏幕").font(.headline)
@@ -326,13 +378,64 @@ private struct RecordingPickerView: View {
                     Spacer()
                 }
                 HStack(spacing: 12) {
-                    Text("保存位置：\(RecordingOutputNaming.saveDirectoryDescription) · 不限分钟，手动停止保存")
+                    Text("播完自动停").font(.system(size: 13))
+                    HStack(spacing: 6) {
+                        ForEach(RecordingAutoStopMode.allCases, id: \.self) { mode in
+                            let active = viewModel.autoStopMode == mode
+                            Button {
+                                viewModel.autoStopMode = mode
+                            } label: {
+                                Text(mode.shortTitle)
+                                    .font(.system(size: 12, weight: active ? .semibold : .regular))
+                                    .foregroundStyle(active ? Color.white : Color.primary)
+                                    .frame(width: 88, height: 26)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 7)
+                                            .fill(active ? Color.blue : Color.secondary.opacity(0.16))
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    if viewModel.autoStopMode == .duration {
+                        HStack(spacing: 4) {
+                            TextField("秒", value: $viewModel.autoStopSeconds, format: .number)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 60)
+                            Text("秒").font(.system(size: 12))
+                        }
+                        Menu("常用") {
+                            ForEach([30, 45, 60, 90, 120, 180, 300], id: \.self) { sec in
+                                Button("\(sec)秒") { viewModel.autoStopSeconds = Double(sec) }
+                            }
+                        }
+                        .frame(width: 76)
+                        .help("看这条视频号标的时长（如 01:23 就在框里填 83 秒），到点自动停止保存，不会录进下一条")
+                        Text("按这条视频时长填秒数（如 01:23 填 83），到点自动停")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    } else {
+                        Text("手动停止不限时长；想只录一条可选「定时自动停」")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                }
+                HStack(spacing: 12) {
+                    Text("保存位置：\(RecordingOutputNaming.saveDirectoryDescription) · \(viewModel.autoStopSummaryText)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Spacer()
                     Button("手动框选区域") { onPickArea(viewModel.currentConfig) }
                         .controlSize(.large)
+                        .help("框住视频画面本身，不带微信列表和边框；会自动记住这次区域")
+                    Button("重录上次区域") { onRepeatLastArea(viewModel.currentConfig) }
+                        .controlSize(.large)
+                        .help("一键按上次框好的画面区域直接开录，不用再框一遍；没框过则先进入框选")
                     Button("取消") { onCancel() }
                         .controlSize(.large)
                         .keyboardShortcut(.cancelAction)
@@ -352,13 +455,53 @@ private struct RecordingPickerView: View {
             .padding(.vertical, 14)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .frame(minWidth: 860, minHeight: 620)
+        .frame(minWidth: 860, minHeight: 652)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private func screenCard(_ card: ScreenCardModel) -> some View {
-        let selected = viewModel.selectedChoice?.kind == .screen && viewModel.selectedChoice?.displayID == card.id
+    private func smartRegionCard(_ cand: SmartRegionCandidate) -> some View {
+        let selected = viewModel.selectedSmartID == cand.id
         return Button {
+            viewModel.applySmartCandidate(cand)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    Color.secondary.opacity(0.08)
+                    if let t = cand.thumbnail {
+                        Image(nsImage: t)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    }
+                }
+                .frame(width: 226, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(selected ? Color.blue : Color.secondary.opacity(0.2), lineWidth: selected ? 2.5 : 1)
+                )
+                Text(cand.title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(cand.subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.blue.opacity(0.08) : Color.secondary.opacity(0.03)))
+        }
+        .buttonStyle(.plain)
+        .simultaneousGesture(TapGesture(count: 2).onEnded {
+            onStart(cand.choice, viewModel.currentConfig)
+        })
+        .help("单击选中此范围后点「● 开始录制」，或直接双击立即开录")
+    }
+
+    private func screenCard(_ card: ScreenCardModel) -> some View {
+        let selected = viewModel.selectedSmartID == nil && viewModel.selectedChoice?.kind == .screen && viewModel.selectedChoice?.displayID == card.id
+        return Button {
+            viewModel.selectedSmartID = nil
             viewModel.selectedChoice = card.choice
         } label: {
             VStack(alignment: .leading, spacing: 6) {
@@ -384,8 +527,9 @@ private struct RecordingPickerView: View {
     }
 
     private func windowCard(_ card: WindowCardModel) -> some View {
-        let selected = viewModel.selectedChoice?.kind == .window && viewModel.selectedChoice?.windowID == card.id
+        let selected = viewModel.selectedSmartID == nil && viewModel.selectedChoice?.kind == .window && viewModel.selectedChoice?.windowID == card.id
         return Button {
+            viewModel.selectedSmartID = nil
             viewModel.selectedChoice = card.choice
         } label: {
             VStack(alignment: .leading, spacing: 6) {

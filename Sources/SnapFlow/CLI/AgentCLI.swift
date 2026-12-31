@@ -103,7 +103,7 @@ enum AgentCLI {
         "--render-sample", "--list-windows", "--ocr-sample", "--ocr-small-smoke", "--project-smoke", "--safety-smoke",
         "--editor-sample", "--quick-access-sample", "--history-sample", "--keyboard-smoke", "--text-smoke",
         "--gif-smoke", "--recording-writer-smoke", "--audio-writer-smoke", "--audio-mixer-smoke", "--audio-correctness-smoke", "--audio-timestamp-smoke", "--microphone-lifecycle-smoke", "--segmented-recording-smoke", "--segmented-export-smoke", "--segmented-early-stop-smoke", "--recording-cancel-smoke", "--recording-sample", "--scroll-smoke", "--scroll-sample", "--scroll-real-smoke", "--diagnostic-error-smoke", "--recording-state-smoke", "--table-export-smoke", "--table-export-web-smoke", "--table-shot-smoke", "--region-crop-smoke", "--scroll-capture-run", "--selection-scroll-toolbar-smoke", "--window-switch-smoke",
-        "--asr-smoke", "--feedback-smoke", "--export-audio-smoke", "--recording-ui-smoke", "--occlusion-record-smoke", "--fixture-window", "--ui-session-e2e-smoke"
+        "--asr-smoke", "--feedback-smoke", "--export-audio-smoke", "--recording-ui-smoke", "--occlusion-record-smoke", "--fixture-window", "--ui-session-e2e-smoke", "--quick-copy-smoke", "--player-window-smoke", "--record-boundary-smoke", "--record-live-demo", "--annotate-preview", "--record-ui-showcase", "--smart-region-smoke", "--auto-stop-smoke"
     ]
 
     static func run(_ arguments: [String]) {

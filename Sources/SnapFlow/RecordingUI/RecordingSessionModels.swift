@@ -18,11 +18,54 @@ enum RecordingAudioLabels {
     }
 }
 
+enum RecordingAutoStopMode: String, CaseIterable, Equatable {
+    case manual
+    case duration
+
+    var shortTitle: String {
+        switch self {
+        case .manual: return "手动停止"
+        case .duration: return "定时自动停"
+        }
+    }
+
+    var summaryText: String {
+        switch self {
+        case .manual: return "不限分钟，手动停止保存"
+        case .duration: return "到设定秒数自动停止保存"
+        }
+    }
+}
+
+enum RecordingAutoStopPreferences {
+    static let modeKey = "SnapFlowAutoStopMode"
+    static let secondsKey = "SnapFlowAutoStopSeconds"
+
+    static var mode: RecordingAutoStopMode {
+        get {
+            guard let raw = UserDefaults.standard.string(forKey: modeKey),
+                  let m = RecordingAutoStopMode(rawValue: raw) else { return .manual }
+            return m
+        }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: modeKey) }
+    }
+
+    static var seconds: Double {
+        get {
+            let v = UserDefaults.standard.double(forKey: secondsKey)
+            return v >= 5 ? v : 90
+        }
+        set { UserDefaults.standard.set(max(5, min(7200, newValue)), forKey: secondsKey) }
+    }
+}
+
 struct RecordingSessionConfig: Equatable {
     var audioMode: RecordingAudioMode = .system
     var sizeCap: RecordingSizeCap = .original
     var showsCursor: Bool = true
     var fps: Int = 15
+    var autoStopMode: RecordingAutoStopMode = RecordingAutoStopPreferences.mode
+    var autoStopSeconds: Double = RecordingAutoStopPreferences.seconds
 }
 
 struct RecordingChoice: Equatable {

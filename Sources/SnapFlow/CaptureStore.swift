@@ -70,11 +70,36 @@ final class CaptureStore {
     }
 
     @discardableResult
+    func copyImageToPasteboard(_ image: NSImage) -> Bool {
+        guard let png = CaptureRenderer.pngData(for: image) else { return false }
+        let pasteboard = NSPasteboard.general
+        for attempt in 0..<5 {
+            pasteboard.clearContents()
+            if pasteboard.setData(png, forType: .png), pasteboard.data(forType: .png) != nil, pasteboard.data(forType: .fileURL) == nil {
+                return true
+            }
+            if attempt < 4 { usleep(60_000) }
+        }
+        return false
+    }
+
+    @discardableResult
+    func copyFileURLToPasteboard(_ item: CaptureItem) -> Bool {
+        let pasteboard = NSPasteboard.general
+        for attempt in 0..<5 {
+            pasteboard.clearContents()
+            if pasteboard.writeObjects([item.url as NSURL]) {
+                return true
+            }
+            if attempt < 4 { usleep(60_000) }
+        }
+        return false
+    }
+
+    @discardableResult
     func copyToPasteboard(_ item: CaptureItem) -> Bool {
         guard let image = image(for: item) else { return false }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        return pasteboard.writeObjects([image, item.url as NSURL])
+        return copyImageToPasteboard(image)
     }
 
     func saveAs(_ item: CaptureItem, to destination: URL) throws {

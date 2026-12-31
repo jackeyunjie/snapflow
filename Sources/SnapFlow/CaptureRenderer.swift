@@ -197,27 +197,51 @@ enum CaptureRenderer {
 
     private static func drawPixelated(rect: CGRect, sourceImage: NSImage) {
         guard rect.width > 2, rect.height > 2,
-              let source = sourceImage.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        let imageBounds = CGRect(origin: .zero, size: sourceImage.size)
-        let clipped = rect.intersection(imageBounds)
-        guard !clipped.isNull, clipped.width > 1, clipped.height > 1 else { return }
-        let crop = CGRect(
-            x: clipped.minX,
-            y: sourceImage.size.height - clipped.maxY,
-            width: clipped.width,
-            height: clipped.height
-        ).integral
-        guard let subimage = source.cropping(to: crop) else { return }
-        let ciImage = CIImage(cgImage: subimage)
-        let filter = CIFilter(name: "CIPixellate")
-        filter?.setValue(ciImage, forKey: kCIInputImageKey)
-        filter?.setValue(CIVector(x: ciImage.extent.midX, y: ciImage.extent.midY), forKey: kCIInputCenterKey)
-        filter?.setValue(max(8, min(clipped.width, clipped.height) / 9), forKey: kCIInputScaleKey)
-        guard let output = filter?.outputImage else { return }
-        let context = CIContext()
-        guard let rendered = context.createCGImage(output, from: ciImage.extent) else { return }
-        let image = NSImage(cgImage: rendered, size: clipped.size)
-        image.draw(in: clipped, from: .zero, operation: .copy, fraction: 1)
+              let source = sourceImage.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let mosaic = makeMosaicCGImage(source: source, sourcePointSize: sourceImage.size, cocoaRect: rect) else { return }
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        ctx.saveGState()
+        ctx.interpolationQuality = .none
+        ctx.setShouldAntialias(false)
+        ctx.draw(mosaic, in: rect)
+        ctx.restoreGState()
+    }
+
+    static func makeMosaicCGImage(source: CGImage, sourcePointSize: CGSize, cocoaRect: CGRect) -> CGImage? {
+        let imageBounds = CGRect(origin: .zero, size: sourcePointSize)
+        let clipped = cocoaRect.intersection(imageBounds)
+        guard !clipped.isNull, clipped.width > 2, clipped.height > 2 else { return nil }
+        let pxScaleX = CGFloat(source.width) / max(1, sourcePointSize.width)
+        let pxScaleY = CGFloat(source.height) / max(1, sourcePointSize.height)
+        let cropPx = CGRect(
+            x: (clipped.minX * pxScaleX).rounded(.down),
+            y: ((sourcePointSize.height - clipped.maxY) * pxScaleY).rounded(.down),
+            width: (clipped.width * pxScaleX).rounded(),
+            height: (clipped.height * pxScaleY).rounded()
+        ).integral.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
+        guard !cropPx.isNull, cropPx.width >= 2, cropPx.height >= 2, let sub = source.cropping(to: cropPx) else { return nil }
+        let blockPx = max(10, min(sub.width, sub.height) / 6)
+        let smallW = max(1, sub.width / blockPx)
+        let smallH = max(1, sub.height / blockPx)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue
+        guard let smallCtx = CGContext(
+            data: nil, width: smallW, height: smallH, bitsPerComponent: 8, bytesPerRow: smallW * 4,
+            space: colorSpace, bitmapInfo: bitmapInfo
+        ) else { return nil }
+        smallCtx.interpolationQuality = .low
+        smallCtx.draw(sub, in: CGRect(x: 0, y: 0, width: smallW, height: smallH))
+        guard let smallCG = smallCtx.makeImage() else { return nil }
+
+        let outW = max(2, sub.width)
+        let outH = max(2, sub.height)
+        guard let outCtx = CGContext(
+            data: nil, width: outW, height: outH, bitsPerComponent: 8, bytesPerRow: outW * 4,
+            space: colorSpace, bitmapInfo: bitmapInfo
+        ) else { return nil }
+        outCtx.interpolationQuality = .none
+        outCtx.draw(smallCG, in: CGRect(x: 0, y: 0, width: outW, height: outH))
+        return outCtx.makeImage()
     }
 
     private static func normalized(_ start: CGPoint, _ end: CGPoint) -> CGRect {

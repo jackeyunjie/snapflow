@@ -7,6 +7,7 @@ final class WelcomeWindowController: NSWindowController {
         onCapture: @escaping () -> Void,
         onSample: @escaping () -> Void,
         onHistory: @escaping () -> Void,
+        onCaptureOCR: @escaping () -> Void = {},
         onRecord: @escaping () -> Void = {},
         onTranscriptExisting: @escaping () -> Void = {},
         onSettings: @escaping () -> Void = {},
@@ -21,7 +22,7 @@ final class WelcomeWindowController: NSWindowController {
         window.title = "欢迎使用瞬图"
         window.isReleasedWhenClosed = false
         let content = WelcomeView(
-            onCapture: onCapture, onSample: onSample, onHistory: onHistory,
+            onCapture: onCapture, onSample: onSample, onHistory: onHistory, onCaptureOCR: onCaptureOCR,
             onRecord: onRecord, onTranscriptExisting: onTranscriptExisting,
             onSettings: onSettings, onFeedback: onFeedback
         )
@@ -43,6 +44,7 @@ private struct WelcomeView: View {
     let onCapture: () -> Void
     let onSample: () -> Void
     let onHistory: () -> Void
+    let onCaptureOCR: () -> Void
     let onRecord: () -> Void
     let onTranscriptExisting: () -> Void
     let onSettings: () -> Void
@@ -59,17 +61,17 @@ private struct WelcomeView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("瞬图 SnapFlow")
                         .font(.system(size: 26, weight: .bold))
-                    Text("截图之后，不必再找文件；录屏像飞书共享一样点卡片")
+                    Text("截图即复制、一键提取文字；录屏像飞书共享一样点卡片")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                 }
             }
 
             VStack(spacing: 10) {
-                featureRow("1", "截取", "区域、全屏或窗口；框选后点 ✓ 完成，或工具条「长截图」一键滚到底", shortcut: "⌃⌥1")
+                featureRow("1", "截取", "⌃⌥S（全屏 ⌃⌥F、窗口 ⌃⌥W）框选后双击 / Enter / ✓ 立即复制纯图，直接 Cmd+V", shortcut: "⌃⌥S")
                 featureRow("2", "录屏", "点卡片选屏幕或单窗口（遮挡也干净），不限分钟手动停止，导出 M4A / 文字稿", shortcut: "⌃⌥R")
-                featureRow("3", "处理", "箭头、文字、序号、马赛克、留白、阴影和本机 OCR；剪贴板表格一键分带图", shortcut: "⌃⌥5")
-                featureRow("4", "分享", "右下角悬浮卡直接复制、拖出、另存或钉图", shortcut: "")
+                featureRow("3", "处理", "框选后按 T 或点「提取文字」本机离线提字；空格进编辑器标注；剪贴板表格出图", shortcut: "T")
+                featureRow("4", "粘贴", "截图默认纯图进剪贴板、不弹卡片、焦点还给原窗口；菜单可开启预览卡片", shortcut: "⌘V")
             }
 
             HStack(spacing: 8) {
@@ -88,6 +90,10 @@ private struct WelcomeView: View {
                         .controlSize(.large)
                     Button("开始区域截图", action: onCapture)
                         .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    Button("截图提取文字", action: onCaptureOCR)
+                        .buttonStyle(.borderedProminent)
+                        .tint(.teal)
                         .controlSize(.large)
                     Button("先用示例图", action: onSample)
                         .controlSize(.large)

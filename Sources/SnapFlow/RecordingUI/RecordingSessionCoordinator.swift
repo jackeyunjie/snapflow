@@ -8,6 +8,7 @@ final class RecordingSessionCoordinator {
         let controller: SegmentedRecordingController
         let viewModel: RecordingControlViewModel
         let panel: RecordingControlPanelWindow
+        var boundaryWindow: RecordingBoundaryWindow?
         let choice: RecordingChoice
         let config: RecordingSessionConfig
         var timer: Timer?
@@ -15,6 +16,7 @@ final class RecordingSessionCoordinator {
         var isStopping = false
         var cancelRequestedByUser = false
         var didFinish = false
+        var autoStopTriggered = false
 
         init(controller: SegmentedRecordingController, viewModel: RecordingControlViewModel, panel: RecordingControlPanelWindow, choice: RecordingChoice, config: RecordingSessionConfig) {
             self.controller = controller
@@ -45,6 +47,7 @@ final class RecordingSessionCoordinator {
     var completionCountForTesting: Int { completionWindows.count }
     var lastCompletionForTesting: RecordingCompletionWindowController? { completionWindows.last }
     var activeCapsulePanelForTesting: RecordingControlPanelWindow? { activeSession?.panel }
+    var activeBoundaryWindowForTesting: RecordingBoundaryWindow? { activeSession?.boundaryWindow }
     var activeCapsuleViewModelForTesting: RecordingControlViewModel? { activeSession?.viewModel }
 
     func presentPicker(activate: Bool = true) {
@@ -72,6 +75,9 @@ final class RecordingSessionCoordinator {
         picker.onPickArea = { [weak self] config in
             self?.beginAreaSelection(config: config)
         }
+        picker.onRepeatLastArea = { [weak self] config in
+            self?.startLastAreaOrPick(config: config)
+        }
         picker.onCancel = { [weak self] in
             self?.closePicker()
         }
@@ -85,6 +91,22 @@ final class RecordingSessionCoordinator {
             }
         }
         picker.present(activate: activate)
+        Task { @MainActor [weak picker] in
+            guard let picker else { return }
+            let screen = NSScreen.screens.first(where: {
+                ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32) == picker.viewModel.recommendedChoice?.displayID
+            }) ?? NSScreen.main ?? NSScreen.screens[0]
+            guard let did = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return }
+            let targetScreen = screen
+            if let img = try? await CaptureService().captureRegion(rect: CGRect(origin: .zero, size: targetScreen.frame.size), displayID: did) {
+                let cands = SmartRegionAdvisor.buildCandidates(
+                    fullScreenImage: img, screen: targetScreen,
+                    window: SmartRegionAdvisor.frontWindowTarget(for: targetScreen),
+                    lastArea: Self.savedLastAreaChoice()
+                )
+                picker.viewModel.applySmartCandidates(cands)
+            }
+        }
     }
 
     func closePicker() {
@@ -154,19 +176,52 @@ final class RecordingSessionCoordinator {
         let controller = SegmentedRecordingController()
         let vm = RecordingControlViewModel(targetName: choice.displayName)
         let panel = RecordingControlPanelWindow(viewModel: vm)
-        panel.positionAtTopCenter(of: screenForCapsule(choice))
+        panel.positionInitial(on: screenForCapsule(choice))
 
         let state = ActiveSessionState(controller: controller, viewModel: vm, panel: panel, choice: choice, config: config)
+        switch config.autoStopMode {
+        case .manual:
+            vm.autoStopHintText = ""
+        case .duration:
+            let secs = max(1, config.autoStopSeconds)
+            vm.autoStopHintText = String(format: "定时自动停 · 剩余 %d 秒", Int(ceil(secs)))
+        }
         vm.onStopAndSave = { [weak self] in self?.stopAndSave() }
         vm.onCancel = { [weak self] in self?.confirmCancelActiveRecording() }
 
+        rememberAreaIfNeeded(choice)
+        var boundary: RecordingBoundaryWindow? = nil
+        if RecordingBoundaryWindow.shouldShow(for: choice) {
+            boundary = RecordingBoundaryWindow(choice: choice, viewModel: vm)
+            state.boundaryWindow = boundary
+        }
         activeSession = state
         panel.orderFrontRegardless()
+        boundary?.present()
 
-        state.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak state] _ in
+        var keepFrontTick = 0
+        state.timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self, weak state] _ in
             Task { @MainActor in
-                guard let state, !state.didFinish else { return }
-                state.viewModel.elapsedSeconds = state.controller.elapsed
+                guard let self, let state, !state.didFinish, !state.isStopping else { return }
+                let elapsed = state.controller.elapsed
+                state.viewModel.elapsedSeconds = elapsed
+                switch state.config.autoStopMode {
+                case .manual:
+                    break
+                case .duration:
+                    let target = state.config.autoStopSeconds
+                    let remaining = max(0, target - elapsed)
+                    state.viewModel.autoStopHintText = String(format: "定时自动停 · 剩余 %d 秒", Int(ceil(remaining)))
+                    if target > 0, elapsed >= target {
+                        state.autoStopTriggered = true
+                        self.stopAndSave()
+                        return
+                    }
+                }
+                keepFrontTick += 1
+                if keepFrontTick % 4 == 0 {
+                    state.panel.orderFrontRegardless()
+                }
             }
         }
         state.recordTask = Task { @MainActor [weak self, weak state] in
@@ -185,7 +240,7 @@ final class RecordingSessionCoordinator {
         guard let state = activeSession, !state.isStopping else { return }
         state.isStopping = true
         state.viewModel.isStopping = true
-        state.viewModel.statusText = "正在合并并保存…"
+        state.viewModel.statusText = state.autoStopTriggered ? "已自动停止，正在合并保存…" : "正在合并并保存…"
         state.timer?.invalidate()
         state.timer = nil
         let controller = state.controller
@@ -224,6 +279,8 @@ final class RecordingSessionCoordinator {
         state.timer = nil
         state.panel.orderOut(nil)
         state.panel.close()
+        state.boundaryWindow?.close()
+        state.boundaryWindow = nil
         if activeSession === state { activeSession = nil }
 
         switch result {
@@ -322,6 +379,39 @@ final class RecordingSessionCoordinator {
         feedbackWindow = controller
         controller.present()
         _ = activate
+    }
+
+    private static let lastAreaRectKey = "SnapFlowLastRecordingAreaRect"
+    private static let lastAreaDisplayKey = "SnapFlowLastRecordingAreaDisplayID"
+
+    private func rememberAreaIfNeeded(_ choice: RecordingChoice) {
+        guard choice.kind == .area, let rect = choice.localRect else { return }
+        UserDefaults.standard.set(NSStringFromRect(rect), forKey: Self.lastAreaRectKey)
+        UserDefaults.standard.set(choice.displayID, forKey: Self.lastAreaDisplayKey)
+    }
+
+    static func savedLastAreaChoice() -> RecordingChoice? {
+        let ud = UserDefaults.standard
+        guard let raw = ud.string(forKey: lastAreaRectKey) else { return nil }
+        let rect = NSRectFromString(raw)
+        guard rect.width >= 16, rect.height >= 16 else { return nil }
+        let savedDID = (ud.object(forKey: lastAreaDisplayKey) as? NSNumber)?.uint32Value ?? 0
+        let matched = NSScreen.screens.first { ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32) == savedDID }
+            ?? NSScreen.main
+        let did = matched?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? savedDID
+        return .area(displayID: did, localRect: rect)
+    }
+
+    func startLastAreaOrPick(config: RecordingSessionConfig = RecordingSessionConfig()) {
+        guard activeSession == nil else {
+            activeSession?.panel.orderFrontRegardless()
+            return
+        }
+        if let saved = Self.savedLastAreaChoice() {
+            _ = startRecording(choice: saved, config: config)
+        } else {
+            beginAreaSelection(config: config)
+        }
     }
 
     private func screenForCapsule(_ choice: RecordingChoice) -> NSScreen {

@@ -126,7 +126,7 @@ final class RecordingCompletionViewModel: ObservableObject {
     // MARK: - 基础导出动作
 
     func play() {
-        NSWorkspace.shared.open(videoURL)
+        RecordingPlayerWindowController.present(url: videoURL)
     }
 
     @discardableResult

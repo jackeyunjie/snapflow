@@ -8,6 +8,13 @@ struct AreaWindowHint: Equatable {
 struct AreaSelectionResult {
     let image: NSImage
     let region: CGRect
+    let actionKind: AreaActionKind
+
+    init(image: NSImage, region: CGRect, actionKind: AreaActionKind = .copyImage) {
+        self.image = image
+        self.region = region
+        self.actionKind = actionKind
+    }
 }
 
 final class AreaSelectionWindow: NSPanel {
@@ -22,6 +29,7 @@ final class AreaSelectionWindow: NSPanel {
         screen: NSScreen,
         image: NSImage,
         preferScrollCapture: Bool = false,
+        preferredAction: AreaActionKind = .copyImage,
         initialSelection: CGRect? = nil,
         windowHints: [AreaWindowHint] = [],
         onScrollCapture: ((CGRect) -> Void)? = nil,
@@ -47,7 +55,7 @@ final class AreaSelectionWindow: NSPanel {
         hasShadow = false
         acceptsMouseMovedEvents = true
         contentView = selectionView
-        let buildResult: (CGRect, ((NSImage, CGRect) -> NSImage)?) -> AreaSelectionResult? = { [weak self] rect, transform in
+        let buildResult: (CGRect, ((NSImage, CGRect) -> NSImage)?, AreaActionKind) -> AreaSelectionResult? = { [weak self] rect, transform, actionKind in
             guard let current = self?.currentImage, let source = current.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
             let scaleX = current.size.width / screen.frame.width
             let scaleY = current.size.height / screen.frame.height
@@ -60,16 +68,17 @@ final class AreaSelectionWindow: NSPanel {
             let boundedCrop = crop.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
             guard !boundedCrop.isEmpty, let cropped = source.cropping(to: boundedCrop) else { return nil }
             let croppedImage = NSImage(cgImage: cropped, size: NSSize(width: cropped.width, height: cropped.height))
-            return AreaSelectionResult(image: transform?(croppedImage, rect) ?? croppedImage, region: rect)
+            return AreaSelectionResult(image: transform?(croppedImage, rect) ?? croppedImage, region: rect, actionKind: actionKind)
         }
         selectionView.preferScrollOnConfirm = preferScrollCapture
-        selectionView.onFinish = { [weak self] rect, transform in
+        selectionView.preferredAction = preferredAction
+        selectionView.onFinish = { [weak self] rect, actionKind, transform in
             self?.close()
             guard let rect, rect.width >= 4, rect.height >= 4 else {
                 completion(nil)
                 return
             }
-            completion(buildResult(rect, transform))
+            completion(buildResult(rect, transform, actionKind))
         }
         selectionView.onScrollCapture = { [weak self] rect in
             self?.close()
@@ -80,7 +89,7 @@ final class AreaSelectionWindow: NSPanel {
             if let onScrollCapture {
                 onScrollCapture(rect)
             } else {
-                completion(buildResult(rect, nil))
+                completion(buildResult(rect, nil, .copyImage))
             }
         }
     }
@@ -93,6 +102,27 @@ final class AreaSelectionWindow: NSPanel {
         makeKeyAndOrderFront(nil)
         makeFirstResponder(selectionView)
         registerSpaceObserverIfNeeded()
+    }
+
+    func diagnosticToolbarButtons() -> [(id: String, rect: CGRect, title: String, fitsText: Bool)] {
+        guard let sel = selectionView.selection else { return [] }
+        return selectionView.toolbarButtons(for: sel).map {
+            (id: $0.id, rect: $0.rect, title: $0.title, fitsText: selectionView.buttonTitleFits($0))
+        }
+    }
+
+    var diagnosticActiveTool: AnnotationKind { selectionView.activeTool }
+    var diagnosticAnnotationCount: Int { selectionView.annotations.count }
+    func diagnosticPaletteSwatchCenter(_ index: Int) -> CGPoint? {
+        guard let sel = selectionView.selection, index >= 0, index < selectionView.activeColorPalette.count else { return nil }
+        let bar = selectionView.paletteBarRect(for: sel)
+        let r = selectionView.paletteSwatchRect(index: index, in: bar)
+        return CGPoint(x: r.midX, y: r.midY)
+    }
+    func diagnosticColorHexOfLastAnnotation() -> RGBAColor? { selectionView.annotations.last?.color }
+
+    func diagnosticToolbarBarRect() -> CGRect? {
+        selectionView.selection.map { selectionView.toolbarLayout(for: $0).rect }
     }
 
     override func close() {
@@ -140,28 +170,46 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         case windowTap
     }
 
-    private enum ToolbarAction: Equatable {
+    fileprivate enum ToolbarAction: Equatable {
         case tool(AnnotationKind)
+        case ocrText
+        case annotate
         case scrollCapture
         case cancel
         case confirm
     }
 
-    private struct ToolbarButton {
+    fileprivate struct ToolbarButton {
+        let id: String
         let action: ToolbarAction
         let rect: CGRect
+        let title: String
         let tip: String
+        let iconOnly: Bool
     }
 
-    private enum ToolbarPlacement {
+    fileprivate enum ToolbarPlacement {
         case below
         case above
         case inside
     }
 
     private static let accent = NSColor(calibratedRed: 0.2, green: 0.439, blue: 1.0, alpha: 1)
+    private static let buttonFont = NSFont.systemFont(ofSize: 12, weight: .medium)
+    private static let primaryFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
     private let tools: [AnnotationKind] = [.select, .rectangle, .ellipse, .arrow, .pencil, .pixelate, .text, .counter]
-    private let barSize = CGSize(width: 459, height: 42)
+    private let barHeight: CGFloat = 50
+    fileprivate let activeColorPalette: [RGBAColor] = [
+        .red,
+        RGBAColor(red: 1.0, green: 0.55, blue: 0.10),
+        .yellow,
+        RGBAColor(red: 0.20, green: 0.78, blue: 0.35),
+        RGBAColor(red: 0.20, green: 0.50, blue: 0.98),
+        RGBAColor(red: 0.58, green: 0.32, blue: 0.95),
+        RGBAColor(red: 0.15, green: 0.15, blue: 0.17),
+        .white
+    ]
+    fileprivate var activeColor: RGBAColor = .red
     private var image: NSImage
     private let windowHints: [AreaWindowHint]
     private let onPickOtherWindow: (() -> Void)?
@@ -169,8 +217,8 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
     private var hintCycleIndex: Int = -1
     private var pendingWindowTapRect: CGRect?
     private var hintPillRect = CGRect.zero
-    private var activeTool: AnnotationKind = .select
-    private var annotations: [Annotation] = []
+    fileprivate var activeTool: AnnotationKind = .select
+    fileprivate var annotations: [Annotation] = []
     private var activeDrawingID: UUID?
     private var nextCounter = 1
     private var hoveredButton: ToolbarAction?
@@ -181,11 +229,12 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
     private var dragOrigin = CGPoint.zero
     private var initialSelection = CGRect.zero
     private var operation = Operation.none
-    private var selection: CGRect?
+    private(set) var selection: CGRect?
 
-    var onFinish: ((CGRect?, ((NSImage, CGRect) -> NSImage)?) -> Void)?
+    var onFinish: ((CGRect?, AreaActionKind, ((NSImage, CGRect) -> NSImage)?) -> Void)?
     var onScrollCapture: ((CGRect?) -> Void)?
     var preferScrollOnConfirm = false
+    var preferredAction: AreaActionKind = .copyImage
 
     init(image: NSImage, initialSelection: CGRect? = nil, windowHints: [AreaWindowHint] = [], onPickOtherWindow: (() -> Void)? = nil) {
         self.image = image
@@ -196,7 +245,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         setAccessibilityEnabled(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("区域截图选择层")
-        setAccessibilityHelp("拖拽框选；鼠标悬停点击选窗口或按 Tab 切换窗口；按 W 选其他窗口；下方工具条可标注或点击长截图（快捷键 L）生成长图；点 ✓ 或 Enter 完成，Esc 取消")
+        setAccessibilityHelp("飞书式框选与原地标注：按 R 方框、O 圆圈、M 马赛克、A 箭头、P 画笔、空格原地画方框，上方色点换色；Enter 或 ✓ 复制带标注图片；按 T 提取文字；按 V 回选择；Esc 取消")
         if initialSelection != nil {
             refreshToolTips()
         }
@@ -211,6 +260,8 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         image = newImage
         selection = nil
         annotations.removeAll()
+        activeTool = .select
+        activeColor = .red
         hoveredButton = nil
         hoveredWindowHint = nil
         hintCycleIndex = -1
@@ -256,9 +307,15 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         NSColor.black.withAlphaComponent(0.48).setFill()
         bounds.fill()
 
-        let hint = onPickOtherWindow != nil
-            ? "拖拽框选 · 悬停点击选窗口 · Tab 切换窗口 · 按 W 或点此处选其他窗口（含跨桌面微信） · Esc 取消"
-            : "拖拽框选 · 选工具直接在图上标注 · 点 ✓ 或按 Enter 完成 · Esc 取消"
+        let hint: String
+        if preferredAction == .ocrText {
+            hint = "拖拽框选 · Enter/✓ 提取文字 · 双击复制图片 · T 提取文字 · Esc 取消"
+        } else if activeTool != .select {
+            let colorTip = showsPalette ? "上方圆点换色 · " : ""
+            hint = "拖动鼠标画「\(toolSmallLabel(activeTool))」 · \(colorTip)R方框 O圆圈 M马赛克 A箭头 · Enter/✓复制带标注图 · ⌫撤销 · Esc取消"
+        } else {
+            hint = "框好直接画：R方框 O圆圈 M马赛克 A箭头 P画笔 · 空格画方框 · Enter/✓复制 · T提文字"
+        }
         let attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.systemFont(ofSize: 13, weight: .medium),
             .foregroundColor: NSColor.white
@@ -330,6 +387,83 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         label.draw(at: CGPoint(x: background.minX + 9, y: background.minY + 5))
 
         drawToolbar(for: selection)
+        drawPalette(for: selection)
+    }
+
+    private var showsPalette: Bool {
+        switch activeTool {
+        case .rectangle, .ellipse, .arrow, .pencil, .text, .counter:
+            return true
+        default:
+            return false
+        }
+    }
+
+    fileprivate func paletteBarRect(for selection: CGRect) -> CGRect {
+        let width = CGFloat(activeColorPalette.count) * 24 + 16
+        let bar = toolbarLayout(for: selection).rect
+        var y = bar.minY - 32
+        if y < 6 { y = bar.maxY + 4 }
+        return CGRect(x: min(max(6, bar.minX + 8), max(6, bounds.width - width - 6)), y: y, width: width, height: 28).integral
+    }
+
+    fileprivate func paletteSwatchRect(index: Int, in bar: CGRect) -> CGRect {
+        CGRect(x: bar.minX + 8 + CGFloat(index) * 24 + 3, y: bar.minY + 4, width: 20, height: 20)
+    }
+
+    private func drawPalette(for selection: CGRect) {
+        guard showsPalette else { return }
+        let bar = paletteBarRect(for: selection)
+        NSColor.white.setFill()
+        let shadowPath = NSBezierPath(roundedRect: bar, xRadius: 8, yRadius: 8)
+        NSColor.black.withAlphaComponent(0.12).setStroke()
+        shadowPath.lineWidth = 1
+        shadowPath.fill()
+        shadowPath.stroke()
+        for (idx, color) in activeColorPalette.enumerated() {
+            let r = paletteSwatchRect(index: idx, in: bar).insetBy(dx: 2, dy: 2)
+            color.nsColor.setFill()
+            NSBezierPath(ovalIn: r).fill()
+            if color == activeColor {
+                Self.accent.setStroke()
+                let ring = NSBezierPath(ovalIn: r.insetBy(dx: -3, dy: -3))
+                ring.lineWidth = 2
+                ring.stroke()
+            } else {
+                NSColor.black.withAlphaComponent(0.18).setStroke()
+                let ring = NSBezierPath(ovalIn: r)
+                ring.lineWidth = 0.8
+                ring.stroke()
+            }
+        }
+    }
+
+    private func toolSmallLabel(_ kind: AnnotationKind) -> String {
+        switch kind {
+        case .select: return "选择"
+        case .rectangle: return "方框"
+        case .ellipse: return "圆圈"
+        case .arrow: return "箭头"
+        case .pencil: return "画笔"
+        case .pixelate: return "马赛克"
+        case .text: return "文字"
+        case .counter: return "序号"
+        default: return kind.title
+        }
+    }
+
+    private func toolTipText(for kind: AnnotationKind) -> String {
+        switch kind {
+        case .select: return "选择 / 移动选框（快捷键 V）"
+        case .rectangle: return "方框：直接在选框内拖画矩形（快捷键 R）"
+        case .ellipse: return "圆圈：直接在选框内拖画椭圆（快捷键 O）"
+        case .arrow: return "箭头（快捷键 A）"
+        case .pencil: return "画笔（快捷键 P）"
+        case .pixelate: return "马赛克 / 打码（快捷键 M）"
+        case .text: return "文字标注：在选框内点击输入文字"
+        case .counter: return "序号：点击选框内放编号"
+        default: return kind.title
+        }
     }
 
     private func drawToolbar(for selection: CGRect) {
@@ -344,13 +478,22 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         NSBezierPath(roundedRect: bar, xRadius: 8, yRadius: 8).fill()
         NSGraphicsContext.current?.restoreGraphicsState()
 
-        NSColor(calibratedWhite: 0.9, alpha: 1).setFill()
-        NSBezierPath(rect: CGRect(x: bar.minX + 368, y: bar.minY + 10, width: 1, height: bar.height - 20)).fill()
+        let buttons = toolbarButtons(for: selection)
+        if let ocr = buttons.first(where: { $0.action == .ocrText }) {
+            NSColor(calibratedWhite: 0.88, alpha: 1).setFill()
+            NSBezierPath(rect: CGRect(x: ocr.rect.minX - 7, y: bar.minY + 10, width: 1, height: bar.height - 20)).fill()
+        }
 
-        for button in toolbarButtons(for: selection) {
+        for button in buttons {
             switch button.action {
             case .confirm:
                 Self.accent.setFill()
+                NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
+            case .ocrText:
+                Self.accent.withAlphaComponent(hoveredButton == button.action ? 0.22 : 0.12).setFill()
+                NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
+            case .annotate, .scrollCapture:
+                Self.accent.withAlphaComponent(hoveredButton == button.action ? 0.18 : 0.08).setFill()
                 NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
             case .cancel:
                 let bg: NSColor = hoveredButton == button.action ? NSColor(calibratedWhite: 0.92, alpha: 1) : NSColor(calibratedWhite: 0.95, alpha: 1)
@@ -364,133 +507,120 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                     NSColor(calibratedWhite: 0.93, alpha: 1).setFill()
                     NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
                 }
-            case .scrollCapture:
-                Self.accent.withAlphaComponent(hoveredButton == button.action ? 0.2 : 0.1).setFill()
-                NSBezierPath(roundedRect: button.rect, xRadius: 6, yRadius: 6).fill()
             }
 
-            let iconColor: NSColor
-            switch button.action {
-            case .confirm:
-                iconColor = .white
-            case .tool(let kind):
-                iconColor = activeTool == kind ? Self.accent : NSColor(calibratedWhite: 0.24, alpha: 1)
-            case .cancel:
-                iconColor = NSColor(calibratedWhite: 0.24, alpha: 1)
-            case .scrollCapture:
-                iconColor = Self.accent
+            if button.iconOnly {
+                let iconColor: NSColor = (button.action == .tool(activeTool)) ? Self.accent : NSColor(calibratedWhite: 0.24, alpha: 1)
+                drawToolbarIcon(button.action, in: button.rect, color: iconColor)
+                if case .tool(let kind) = button.action {
+                    let labelStr = NSAttributedString(string: toolSmallLabel(kind), attributes: [
+                        .font: NSFont.systemFont(ofSize: 9.5, weight: button.action == .tool(activeTool) ? .semibold : .medium),
+                        .foregroundColor: iconColor
+                    ])
+                    let ls = labelStr.size()
+                    labelStr.draw(at: CGPoint(x: button.rect.midX - ls.width / 2, y: button.rect.maxY - ls.height - 2))
+                }
+            } else {
+                let textColor: NSColor
+                let font: NSFont
+                switch button.action {
+                case .confirm:
+                    textColor = .white
+                    font = Self.primaryFont
+                case .ocrText:
+                    textColor = Self.accent
+                    font = Self.primaryFont
+                case .annotate, .scrollCapture:
+                    textColor = Self.accent
+                    font = Self.buttonFont
+                default:
+                    textColor = NSColor(calibratedWhite: 0.24, alpha: 1)
+                    font = Self.buttonFont
+                }
+                let str = NSAttributedString(string: button.title, attributes: [
+                    .font: font,
+                    .foregroundColor: textColor
+                ])
+                let size = str.size()
+                str.draw(at: CGPoint(x: button.rect.midX - size.width / 2, y: button.rect.midY - size.height / 2 - 0.5))
             }
-            drawToolbarIcon(button.action, in: button.rect, color: iconColor)
         }
     }
 
     private func drawToolbarIcon(_ action: ToolbarAction, in rect: CGRect, color: NSColor) {
-        let box = CGRect(x: rect.midX - 7, y: rect.midY - 7, width: 14, height: 14)
+        guard case .tool(let kind) = action else { return }
+        let box = CGRect(x: rect.midX - 8, y: rect.minY + 3.5, width: 16, height: 16)
         let path = NSBezierPath()
         path.lineCapStyle = .round
         path.lineJoinStyle = .round
         color.setStroke()
         color.setFill()
 
-        switch action {
-        case .confirm:
-            path.lineWidth = 2.8
-            path.move(to: CGPoint(x: box.minX + 1.0, y: box.midY + 0.4))
-            path.line(to: CGPoint(x: box.minX + 5.1, y: box.maxY - 2.0))
-            path.line(to: CGPoint(x: box.maxX - 0.8, y: box.minY + 1.8))
+        switch kind {
+        case .select:
+            let cursor = NSBezierPath()
+            cursor.move(to: CGPoint(x: box.minX + 1.5, y: box.minY + 0.8))
+            cursor.line(to: CGPoint(x: box.minX + 1.5, y: box.maxY - 2.0))
+            cursor.line(to: CGPoint(x: box.minX + 4.5, y: box.maxY - 4.8))
+            cursor.line(to: CGPoint(x: box.minX + 6.6, y: box.maxY - 1.2))
+            cursor.line(to: CGPoint(x: box.minX + 8.4, y: box.maxY - 2.6))
+            cursor.line(to: CGPoint(x: box.minX + 6.3, y: box.maxY - 6.2))
+            cursor.line(to: CGPoint(x: box.minX + 11.0, y: box.maxY - 6.2))
+            cursor.close()
+            cursor.fill()
+        case .rectangle:
+            path.lineWidth = 1.8
+            NSBezierPath(roundedRect: box.insetBy(dx: 1.0, dy: 2.2), xRadius: 1.5, yRadius: 1.5).stroke()
+        case .ellipse:
+            path.lineWidth = 1.8
+            NSBezierPath(ovalIn: box.insetBy(dx: 0.8, dy: 1.8)).stroke()
+        case .arrow:
+            path.lineWidth = 1.9
+            path.move(to: CGPoint(x: box.minX + 1.8, y: box.maxY - 1.8))
+            path.line(to: CGPoint(x: box.maxX - 1.8, y: box.minY + 1.8))
+            path.move(to: CGPoint(x: box.maxX - 7.2, y: box.minY + 1.8))
+            path.line(to: CGPoint(x: box.maxX - 1.8, y: box.minY + 1.8))
+            path.line(to: CGPoint(x: box.maxX - 1.8, y: box.minY + 7.2))
             path.stroke()
-        case .scrollCapture:
-            path.lineWidth = 1.4
-            let title = NSAttributedString(string: "长截图", attributes: [
-                .font: NSFont.systemFont(ofSize: 11.5, weight: .medium),
-                .foregroundColor: color
-            ])
-            let size = title.size()
-            let groupWidth = 10 + 4 + size.width
-            let startX = rect.midX - groupWidth / 2
-            let iconBox = CGRect(x: startX, y: rect.midY - 6, width: 10, height: 12)
-            NSBezierPath(roundedRect: iconBox, xRadius: 1.5, yRadius: 1.5).stroke()
-            path.move(to: CGPoint(x: iconBox.midX, y: iconBox.minY + 2.2))
-            path.line(to: CGPoint(x: iconBox.midX, y: iconBox.maxY - 2.2))
-            path.move(to: CGPoint(x: iconBox.midX - 2.1, y: iconBox.maxY - 4.2))
-            path.line(to: CGPoint(x: iconBox.midX, y: iconBox.maxY - 2.2))
-            path.line(to: CGPoint(x: iconBox.midX + 2.1, y: iconBox.maxY - 4.2))
-            path.stroke()
-            title.draw(at: CGPoint(x: startX + 14, y: rect.midY - size.height / 2))
-        case .cancel:
-            path.lineWidth = 2.0
-            path.move(to: CGPoint(x: box.minX + 2.4, y: box.minY + 2.4))
-            path.line(to: CGPoint(x: box.maxX - 2.4, y: box.maxY - 2.4))
-            path.move(to: CGPoint(x: box.minX + 2.4, y: box.maxY - 2.4))
+        case .pencil:
+            path.lineWidth = 3.0
+            path.move(to: CGPoint(x: box.minX + 4.8, y: box.maxY - 4.8))
             path.line(to: CGPoint(x: box.maxX - 2.4, y: box.minY + 2.4))
             path.stroke()
-        case .tool(let kind):
-            switch kind {
-            case .select:
-                let cursor = NSBezierPath()
-                cursor.move(to: CGPoint(x: box.minX + 1.5, y: box.minY + 0.8))
-                cursor.line(to: CGPoint(x: box.minX + 1.5, y: box.maxY - 2.0))
-                cursor.line(to: CGPoint(x: box.minX + 4.5, y: box.maxY - 4.8))
-                cursor.line(to: CGPoint(x: box.minX + 6.6, y: box.maxY - 1.2))
-                cursor.line(to: CGPoint(x: box.minX + 8.4, y: box.maxY - 2.6))
-                cursor.line(to: CGPoint(x: box.minX + 6.3, y: box.maxY - 6.2))
-                cursor.line(to: CGPoint(x: box.minX + 11.0, y: box.maxY - 6.2))
-                cursor.close()
-                cursor.fill()
-            case .rectangle:
-                path.lineWidth = 1.8
-                NSBezierPath(roundedRect: box.insetBy(dx: 1.0, dy: 2.2), xRadius: 1.5, yRadius: 1.5).stroke()
-            case .ellipse:
-                path.lineWidth = 1.8
-                NSBezierPath(ovalIn: box.insetBy(dx: 0.8, dy: 1.8)).stroke()
-            case .arrow:
-                path.lineWidth = 1.9
-                path.move(to: CGPoint(x: box.minX + 1.8, y: box.maxY - 1.8))
-                path.line(to: CGPoint(x: box.maxX - 1.8, y: box.minY + 1.8))
-                path.move(to: CGPoint(x: box.maxX - 7.2, y: box.minY + 1.8))
-                path.line(to: CGPoint(x: box.maxX - 1.8, y: box.minY + 1.8))
-                path.line(to: CGPoint(x: box.maxX - 1.8, y: box.minY + 7.2))
-                path.stroke()
-            case .pencil:
-                path.lineWidth = 3.0
-                path.move(to: CGPoint(x: box.minX + 4.8, y: box.maxY - 4.8))
-                path.line(to: CGPoint(x: box.maxX - 2.4, y: box.minY + 2.4))
-                path.stroke()
-                let nib = NSBezierPath()
-                nib.move(to: CGPoint(x: box.minX + 1.4, y: box.maxY - 1.4))
-                nib.line(to: CGPoint(x: box.minX + 3.0, y: box.maxY - 5.8))
-                nib.line(to: CGPoint(x: box.minX + 5.8, y: box.maxY - 3.0))
-                nib.close()
-                nib.fill()
-            case .pixelate:
-                let cell: CGFloat = 3.4
-                let gap: CGFloat = 0.8
-                for row in 0..<3 {
-                    for col in 0..<3 {
-                        let r = CGRect(x: box.minX + 0.5 + CGFloat(col) * (cell + gap), y: box.minY + 0.5 + CGFloat(row) * (cell + gap), width: cell, height: cell)
-                        (row + col) % 2 == 0 ? color.setFill() : color.withAlphaComponent(0.35).setFill()
-                        NSBezierPath(rect: r).fill()
-                    }
+            let nib = NSBezierPath()
+            nib.move(to: CGPoint(x: box.minX + 1.4, y: box.maxY - 1.4))
+            nib.line(to: CGPoint(x: box.minX + 3.0, y: box.maxY - 5.8))
+            nib.line(to: CGPoint(x: box.minX + 5.8, y: box.maxY - 3.0))
+            nib.close()
+            nib.fill()
+        case .pixelate:
+            let cell: CGFloat = 3.4
+            let gap: CGFloat = 0.8
+            for row in 0..<3 {
+                for col in 0..<3 {
+                    let r = CGRect(x: box.minX + 0.5 + CGFloat(col) * (cell + gap), y: box.minY + 0.5 + CGFloat(row) * (cell + gap), width: cell, height: cell)
+                    (row + col) % 2 == 0 ? color.setFill() : color.withAlphaComponent(0.35).setFill()
+                    NSBezierPath(rect: r).fill()
                 }
-            case .text:
-                let str = NSAttributedString(string: "T", attributes: [
-                    .font: NSFont.systemFont(ofSize: 15, weight: .bold),
-                    .foregroundColor: color
-                ])
-                let size = str.size()
-                str.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2 - 0.5))
-            case .counter:
-                path.lineWidth = 1.6
-                NSBezierPath(ovalIn: box.insetBy(dx: 0.8, dy: 0.8)).stroke()
-                let str = NSAttributedString(string: "1", attributes: [
-                    .font: NSFont.systemFont(ofSize: 10, weight: .bold),
-                    .foregroundColor: color
-                ])
-                let size = str.size()
-                str.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2 - 0.5))
-            default:
-                break
             }
+        case .text:
+            let str = NSAttributedString(string: "T", attributes: [
+                .font: NSFont.systemFont(ofSize: 15, weight: .bold),
+                .foregroundColor: color
+            ])
+            let size = str.size()
+            str.draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2 - 0.5))
+        case .counter:
+            path.lineWidth = 1.6
+            NSBezierPath(ovalIn: box.insetBy(dx: 0.8, dy: 0.8)).stroke()
+            let str = NSAttributedString(string: "1", attributes: [
+                .font: NSFont.systemFont(ofSize: 10, weight: .bold),
+                .foregroundColor: color
+            ])
+            let size = str.size()
+            str.draw(at: CGPoint(x: box.midX - size.width / 2, y: box.midY - size.height / 2 - 0.5))
+        default:
+            break
         }
     }
 
@@ -541,8 +671,14 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             }
         case .pixelate:
             let rect = normalizedRect(annotation.start, annotation.end)
-            if let pixelated = pixelatedPreview(for: rect) {
-                pixelated.draw(in: rect, from: .zero, operation: .copy, fraction: 1, respectFlipped: true, hints: nil)
+            if let cg = pixelatedPreviewCG(for: rect), let ctx = NSGraphicsContext.current?.cgContext {
+                ctx.saveGState()
+                ctx.interpolationQuality = .none
+                ctx.setShouldAntialias(false)
+                ctx.translateBy(x: rect.minX, y: rect.maxY)
+                ctx.scaleBy(x: 1, y: -1)
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: rect.width, height: rect.height))
+                ctx.restoreGState()
             }
         case .text:
             if let context = NSGraphicsContext.current {
@@ -568,25 +704,18 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         }
     }
 
-    private func pixelatedPreview(for viewRect: CGRect) -> NSImage? {
+    private func pixelatedPreviewCG(for viewRect: CGRect) -> CGImage? {
         guard viewRect.width > 2, viewRect.height > 2,
               let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
         let scaleX = image.size.width / bounds.width
         let scaleY = image.size.height / bounds.height
-        let cropPx = CGRect(
-            x: (viewRect.minX * scaleX).rounded(.down),
-            y: (viewRect.minY * scaleY).rounded(.down),
-            width: (viewRect.width * scaleX).rounded(),
-            height: (viewRect.height * scaleY).rounded()
-        ).integral.intersection(CGRect(x: 0, y: 0, width: source.width, height: source.height))
-        guard !cropPx.isNull, cropPx.width > 1, cropPx.height > 1, let sub = source.cropping(to: cropPx) else { return nil }
-        let ciImage = CIImage(cgImage: sub)
-        let filter = CIFilter(name: "CIPixellate")
-        filter?.setValue(ciImage, forKey: kCIInputImageKey)
-        filter?.setValue(CIVector(x: ciImage.extent.midX, y: ciImage.extent.midY), forKey: kCIInputCenterKey)
-        filter?.setValue(max(8, min(cropPx.width, cropPx.height) / 9), forKey: kCIInputScaleKey)
-        guard let output = filter?.outputImage, let rendered = CIContext().createCGImage(output, from: ciImage.extent) else { return nil }
-        return NSImage(cgImage: rendered, size: viewRect.size)
+        let cocoaRect = CGRect(
+            x: viewRect.minX * scaleX,
+            y: (bounds.height - viewRect.maxY) * scaleY,
+            width: viewRect.width * scaleX,
+            height: viewRect.height * scaleY
+        )
+        return CaptureRenderer.makeMosaicCGImage(source: source, sourcePointSize: image.size, cocoaRect: cocoaRect)
     }
 
     private static func bakeAnnotations(_ viewAnnotations: [Annotation], onto cropped: NSImage, selection: CGRect) -> NSImage {
@@ -621,25 +750,74 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         return CaptureRenderer.render(document: document)
     }
 
-    private func finishSelection() {
+    private func finishSelection(action explicitAction: AreaActionKind? = nil) {
         commitActiveText()
         if preferScrollOnConfirm {
             onScrollCapture?(selection)
             return
         }
+        let action = explicitAction ?? preferredAction
         guard let selection, selection.width >= 4, selection.height >= 4 else {
-            onFinish?(selection, nil)
+            onFinish?(selection, action, nil)
             return
         }
         let snapshot = annotations
-        onFinish?(selection, { cropped, region in
+        onFinish?(selection, action, { cropped, region in
             Self.bakeAnnotations(snapshot, onto: cropped, selection: region)
         })
     }
 
-    private func toolbarLayout(for selection: CGRect) -> (rect: CGRect, placement: ToolbarPlacement) {
+    private func measuredTitleWidth(_ title: String, isPrimary: Bool = false) -> CGFloat {
+        let font = isPrimary ? Self.primaryFont : Self.buttonFont
+        return ceil((title as NSString).size(withAttributes: [.font: font]).width)
+    }
+
+    private func toolbarContent() -> (width: CGFloat, height: CGFloat, items: [(id: String, action: ToolbarAction, title: String, tip: String, iconOnly: Bool, x: CGFloat, width: CGFloat)]) {
+        var items: [(String, ToolbarAction, String, String, Bool, CGFloat, CGFloat)] = []
+        var cursor: CGFloat = 8
+        for kind in tools {
+            items.append(("tool.\(kind.rawValue)", .tool(kind), kind.title, toolTipText(for: kind), true, cursor, 42))
+            cursor += 45
+        }
+        cursor += 6
+        let ocrTitle = "提取文字"
+        let ocrW = measuredTitleWidth(ocrTitle, isPrimary: true) + 18
+        items.append(("ocrText", .ocrText, ocrTitle, "提取文字：本机离线识别并复制文字（快捷键 T）", false, cursor, ocrW))
+        cursor += ocrW + 6
+
+        let annTitle = "精修"
+        let annW = measuredTitleWidth(annTitle) + 18
+        items.append(("annotate", .annotate, annTitle, "进入精修编辑器做裁切/背景/阴影美化（日常画方框/圆圈/马赛克直接在选框画，不必进这里）", false, cursor, annW))
+        cursor += annW + 6
+
+        let scrollTitle = "长截图"
+        let scrollW = measuredTitleWidth(scrollTitle) + 18
+        items.append(("scrollCapture", .scrollCapture, scrollTitle, "长截图（自动滚动，快捷键 L）", false, cursor, scrollW))
+        cursor += scrollW + 10
+
+        let cancelTitle = "取消"
+        let cancelW = measuredTitleWidth(cancelTitle) + 18
+        items.append(("cancel", .cancel, cancelTitle, "取消 (Esc)", false, cursor, cancelW))
+        cursor += cancelW + 6
+
+        let confirmTitle = preferredAction == .ocrText ? "✓ 提取文字" : "✓ 完成"
+        let confirmTip = preferredAction == .ocrText ? "提取文字 (Enter / 点✓) · 双击选框仍复制图片" : "完成并复制带标注的图片 (Enter / 双击)"
+        let confirmW = measuredTitleWidth(confirmTitle, isPrimary: true) + 24
+        items.append(("confirm", .confirm, confirmTitle, confirmTip, false, cursor, confirmW))
+        cursor += confirmW + 8
+
+        return (cursor, barHeight, items)
+    }
+
+    fileprivate func buttonTitleFits(_ button: ToolbarButton) -> Bool {
+        guard !button.iconOnly else { return true }
+        return measuredTitleWidth(button.title, isPrimary: button.action == .confirm || button.action == .ocrText) <= button.rect.width - 12
+    }
+
+    fileprivate func toolbarLayout(for selection: CGRect) -> (rect: CGRect, placement: ToolbarPlacement) {
         let margin: CGFloat = 8
         let gap: CGFloat = 8
+        let barSize = CGSize(width: toolbarContent().width, height: barHeight)
         if selection.maxY + gap + barSize.height <= bounds.height - margin {
             let x = min(max(margin, selection.minX), max(margin, bounds.width - barSize.width - margin))
             return (CGRect(x: x, y: selection.maxY + gap, width: barSize.width, height: barSize.height).integral, .below)
@@ -653,20 +831,20 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         return (CGRect(x: x, y: y, width: barSize.width, height: barSize.height).integral, .inside)
     }
 
-    private func toolbarButtons(for selection: CGRect) -> [ToolbarButton] {
+    fileprivate func toolbarButtons(for selection: CGRect) -> [ToolbarButton] {
+        let content = toolbarContent()
         let bar = toolbarLayout(for: selection).rect
-        let y = bar.minY + 6
         let height = bar.height - 12
-        var buttons: [ToolbarButton] = []
-        for (index, kind) in tools.enumerated() {
-            let x = bar.minX + 6 + CGFloat(index) * 36
-            buttons.append(ToolbarButton(action: .tool(kind), rect: CGRect(x: x, y: y, width: 32, height: height), tip: kind.title))
+        return content.items.map { item in
+            ToolbarButton(
+                id: item.id,
+                action: item.action,
+                rect: CGRect(x: bar.minX + item.x, y: bar.minY + 6, width: item.width, height: height),
+                title: item.title,
+                tip: item.tip,
+                iconOnly: item.iconOnly
+            )
         }
-        buttons.append(ToolbarButton(action: .scrollCapture, rect: CGRect(x: bar.minX + 296, y: y, width: 66, height: height), tip: "长截图（自动滚动，快捷键 L）"))
-        let cancelX = bar.minX + 375
-        buttons.append(ToolbarButton(action: .cancel, rect: CGRect(x: cancelX, y: y, width: 30, height: height), tip: "取消 (Esc)"))
-        buttons.append(ToolbarButton(action: .confirm, rect: CGRect(x: cancelX + 34, y: y, width: 44, height: height), tip: "完成 (Enter)"))
-        return buttons
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -679,6 +857,15 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             cb()
             return
         }
+        if showsPalette, let sel = selection, paletteBarRect(for: sel).contains(point) {
+            let bar = paletteBarRect(for: sel)
+            for (idx, _) in activeColorPalette.enumerated() where paletteSwatchRect(index: idx, in: bar).insetBy(dx: -3, dy: -3).contains(point) {
+                activeColor = activeColorPalette[idx]
+                break
+            }
+            needsDisplay = true
+            return
+        }
         if let selection, toolbarLayout(for: selection).rect.contains(point) {
             if let button = toolbarButtons(for: selection).first(where: { $0.rect.contains(point) }) {
                 switch button.action {
@@ -687,9 +874,13 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                     refreshToolTips()
                     needsDisplay = true
                 case .cancel:
-                    onFinish?(nil, nil)
+                    onFinish?(nil, .copyImage, nil)
                 case .confirm:
-                    finishSelection()
+                    finishSelection(action: preferredAction)
+                case .ocrText:
+                    finishSelection(action: .ocrText)
+                case .annotate:
+                    finishSelection(action: .annotate)
                 case .scrollCapture:
                     onScrollCapture?(selection)
                 }
@@ -706,6 +897,11 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                 return
             }
             startCreating(at: point)
+            return
+        }
+
+        if event.clickCount == 2, activeTool == .select, selection.width >= 4, selection.height >= 4, selection.contains(point) {
+            finishSelection(action: .copyImage)
             return
         }
 
@@ -737,7 +933,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         case .counter:
             if selection.contains(point) {
                 let scale = scaleFactorX
-                annotations.append(Annotation(kind: .counter, start: point, color: .red, lineWidth: 5 / scale, number: nextCounter))
+                annotations.append(Annotation(kind: .counter, start: point, color: activeColor, lineWidth: 5 / scale, number: nextCounter))
                 nextCounter += 1
             } else {
                 startCreating(at: point)
@@ -750,7 +946,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
                     kind: activeTool,
                     start: point,
                     end: point,
-                    color: .red,
+                    color: activeColor,
                     lineWidth: lineWidth,
                     fontSize: 30 / scale,
                     points: activeTool == .pencil ? [point] : []
@@ -889,6 +1085,30 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             return
         }
         let step = event.modifierFlags.contains(.shift) ? 10.0 : 1.0
+        if textField == nil, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+            let toolShortcuts: [UInt16: AnnotationKind] = [
+                15: .rectangle, // R 方框
+                31: .ellipse,   // O 圆圈
+                14: .ellipse,   // E 椭圆（兼容飞书习惯）
+                46: .pixelate,  // M 马赛克
+                0: .arrow,      // A 箭头
+                35: .pencil     // P 画笔
+            ]
+            if let kind = toolShortcuts[event.keyCode] {
+                activeTool = kind
+                refreshToolTips()
+                updateAccessibility()
+                needsDisplay = true
+                return
+            }
+            if event.keyCode == 9 { // V 切回选择
+                activeTool = .select
+                refreshToolTips()
+                updateAccessibility()
+                needsDisplay = true
+                return
+            }
+        }
         switch event.keyCode {
         case 48:
             if textField == nil && !windowHints.isEmpty {
@@ -914,13 +1134,35 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             return
         case 53:
             commitActiveText()
-            onFinish?(nil, nil)
+            onFinish?(nil, .copyImage, nil)
             return
         case 51:
             undoLastAnnotation()
             return
+        case 17:
+            guard textField == nil, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty else {
+                super.keyDown(with: event)
+                return
+            }
+            if let sel = selection, sel.width >= 4, sel.height >= 4 {
+                finishSelection(action: .ocrText)
+            }
+            return
         case 49:
-            if selection == nil { selection = defaultSelection() }
+            guard textField == nil, event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+                super.keyDown(with: event)
+                return
+            }
+            if selection == nil {
+                selection = defaultSelection()
+            } else {
+                // 飞书式原地标注：空格直接在选框内开画方框，不跳去别的编辑器窗口
+                activeTool = .rectangle
+                refreshToolTips()
+                updateAccessibility()
+                needsDisplay = true
+                return
+            }
         case 24:
             resizeSelection(by: 10)
         case 27:
@@ -929,7 +1171,11 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
             if selection == nil { selection = defaultSelection() }
             moveSelection(event.keyCode, step: step)
         case 36, 76:
-            finishSelection()
+            if textField == nil {
+                finishSelection()
+            } else {
+                super.keyDown(with: event)
+            }
             return
         case 37:
             if textField == nil {
@@ -1007,7 +1253,7 @@ private final class AreaSelectionView: NSView, NSTextFieldDelegate {
         if !value.isEmpty, let selection {
             let fontSize = 30 / scaleFactorX
             let anchor = CGPoint(x: origin.x, y: min(selection.maxY - 4, origin.y + fontSize + 6))
-            annotations.append(Annotation(kind: .text, start: anchor, color: .red, lineWidth: 3, text: value, fontSize: fontSize))
+            annotations.append(Annotation(kind: .text, start: anchor, color: activeColor, lineWidth: 3, text: value, fontSize: fontSize))
         }
         isCommittingText = false
         updateAccessibility()

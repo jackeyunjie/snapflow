@@ -125,7 +125,7 @@ struct OCRService {
             return OCRReport(text: "", originalWidth: width, originalHeight: height, selectedStrategy: "none", attempts: attempts)
         }
         return OCRReport(
-            text: best.text,
+            text: cleanOCRText(best.text),
             originalWidth: width,
             originalHeight: height,
             selectedStrategy: best.attempt.strategy,
@@ -200,13 +200,55 @@ struct OCRService {
         return CIContext().createCGImage(output, from: output.extent)
     }
 
+    static func cleanOCRText(_ raw: String) -> String {
+        func isChineseJoinable(_ ch: Character) -> Bool {
+            let chinesePunctuation = "，。！？：；、（）《》【】「」『』〈〉—…·￥％＃＠＆＊～＋－＝"
+            if chinesePunctuation.contains(ch) { return true }
+            guard let scalar = ch.unicodeScalars.first, ch.unicodeScalars.count <= 2 else { return false }
+            let v = scalar.value
+            return (0x3400...0x4DBF).contains(v)
+                || (0x4E00...0x9FFF).contains(v)
+                || (0xF900...0xFAFF).contains(v)
+                || (0x20000...0x2FA1F).contains(v)
+                || (0x3001...0x303F).contains(v)
+        }
+        return raw.components(separatedBy: "\n").map { line in
+            let chars = Array(line)
+            var out = ""
+            var i = 0
+            while i < chars.count {
+                let ch = chars[i]
+                if ch.isWhitespace {
+                    var j = i
+                    while j < chars.count, chars[j].isWhitespace { j += 1 }
+                    if let prev = out.last, j < chars.count, isChineseJoinable(prev), isChineseJoinable(chars[j]) {
+                    } else if j < chars.count, !out.isEmpty {
+                        out.append(" ")
+                    }
+                    i = j
+                } else {
+                    out.append(ch)
+                    i += 1
+                }
+            }
+            return out
+        }.joined(separator: "\n")
+    }
+
     @MainActor
     @discardableResult
     static func copyText(_ text: String) -> Bool {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        let cleaned = cleanOCRText(text)
+        guard !cleaned.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        return pasteboard.setString(text, forType: .string)
+        for attempt in 0..<5 {
+            pasteboard.clearContents()
+            if pasteboard.setString(cleaned, forType: .string), pasteboard.string(forType: .string) == cleaned {
+                return true
+            }
+            if attempt < 4 { usleep(60_000) }
+        }
+        return false
     }
 
     @MainActor

@@ -79,7 +79,7 @@ final class RecordingRegionSelectionView: NSView {
         NSColor.black.withAlphaComponent(0.42).setFill()
         bounds.fill()
 
-        let hint = "拖拽框选录制区域 · 松手不会开录，请点「确认开始录制」或按 Enter · Esc 取消"
+        let hint = "拖框只框住视频画面本身（避开微信列表/窗口边框/评论栏）· 松手后点「确认开始录制」或按 Enter · Esc 取消"
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white]
         let size = (hint as NSString).size(withAttributes: attrs)
         let pill = CGRect(x: (bounds.width - size.width - 32) / 2, y: 18, width: size.width + 32, height: 34)

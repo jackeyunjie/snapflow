@@ -79,7 +79,7 @@ final class QuickAccessController: NSObject {
     private func perform(_ action: QuickAccessAction, item: CaptureItem) {
         switch action {
         case .copy:
-            model.status = CaptureStore.shared.copyToPasteboard(item) ? "PNG 与文件已复制" : "复制失败，请重试"
+            model.status = CaptureStore.shared.copyToPasteboard(item) ? "已复制图片，可直接粘贴" : "复制失败，请重试"
         case .save:
             let panel = NSSavePanel()
             panel.nameFieldStringValue = item.id

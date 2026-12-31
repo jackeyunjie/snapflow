@@ -1100,13 +1100,15 @@ if CommandLine.arguments.contains("--selection-scroll-toolbar-smoke") {
         let v1 = w1.contentView!
         let startA = CGPoint(x: 120, y: 100), startB = CGPoint(x: 880, y: 660)
         drag(view: v1, window: w1, from: startA, to: startB)
-        // Compute toolbar bar rect from selection math
-        let sel = CGRect(x: startA.x, y: startA.y, width: startB.x - startA.x, height: startB.y - startA.y)
-        let barW: CGFloat = 459, barH: CGFloat = 42
-        let below = sel.maxY + 8 + barH <= v1.bounds.height - 8
-        let barX = min(max(8, sel.minX), max(8, v1.bounds.width - barW - 8))
-        let barY = below ? sel.maxY + 8 : sel.minY - 8 - barH
-        let btnCenter = CGPoint(x: barX + 296 + 33, y: barY + 6 + 15)
+        let buttons1 = w1.diagnosticToolbarButtons()
+        let nonOverlap = !buttons1.contains { a in buttons1.contains { b in a.id != b.id && a.rect.intersects(b.rect) } }
+        guard nonOverlap, buttons1.allSatisfy({ $0.fitsText }), buttons1.contains(where: { $0.id == "ocrText" }), buttons1.contains(where: { $0.id == "annotate" }) else {
+            throw CaptureError.captureFailed("toolbar layout buttons overlap or text truncated: \(buttons1.map(\.id))")
+        }
+        guard let scrollBtn = buttons1.first(where: { $0.id == "scrollCapture" }) else {
+            throw CaptureError.captureFailed("scrollCapture toolbar button missing")
+        }
+        let btnCenter = CGPoint(x: scrollBtn.rect.midX, y: scrollBtn.rect.midY)
         v1.mouseDown(with: mouse(.leftMouseDown, btnCenter, in: v1, window: w1))
         w1.close()
         guard scroll1.count == 1, normal1 == 0 else {
@@ -1147,7 +1149,10 @@ if CommandLine.arguments.contains("--selection-scroll-toolbar-smoke") {
         let w4 = makeWin(preferScroll: false, scrollRects: &scroll4, normalCount: &normal4)
         let v4 = w4.contentView!
         drag(view: v4, window: w4, from: startA, to: startB)
-        let cropRect = CGRect(x: barX - 10, y: barY - 8, width: barW + 20, height: barH + 16).integral
+        guard let bar4 = w4.diagnosticToolbarBarRect() else {
+            throw CaptureError.captureFailed("toolbar bar rect missing")
+        }
+        let cropRect = bar4.insetBy(dx: -10, dy: -8).integral
         guard let rep = v4.bitmapImageRepForCachingDisplay(in: cropRect) else {
             throw CaptureError.captureFailed("bitmapImageRepForCachingDisplay failed")
         }
@@ -1507,4 +1512,160 @@ if CommandLine.arguments.contains("--ui-session-e2e-smoke") {
     }
 }
 
+if CommandLine.arguments.contains("--player-window-smoke") {
+    do {
+        try MainActor.assumeIsolated {
+            try RecordingPlayerSmoke.run(arguments: CommandLine.arguments)
+        }
+        exit(0)
+    } catch {
+        FileHandle.standardError.write("Player window smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+        exit(2)
+    }
+}
+
+if CommandLine.arguments.contains("--record-ui-showcase") {
+    Task { @MainActor in
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        guard let screen = NSScreen.main, let did = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { exit(2) }
+        // 全屏纯色垫窗遮住真实桌面内容，保证展示图零隐私泄露
+        let bg = NSWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        bg.level = .normal
+        bg.backgroundColor = NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.17, alpha: 1)
+        bg.orderFrontRegardless()
+
+        let targetRectLocal = CGRect(x: 110, y: 270, width: 700, height: 380)
+        let choice = RecordingChoice.area(displayID: did, localRect: targetRectLocal)
+        let vm = RecordingControlViewModel(targetName: "区域 700×380")
+        vm.elapsedSeconds = 38
+        let boundary = RecordingBoundaryWindow(choice: choice, viewModel: vm)
+        boundary.allowCaptureForShowcase()
+        boundary.present()
+
+        let panel = RecordingControlPanelWindow(viewModel: vm)
+        panel.allowCaptureForShowcase()
+        let visible = screen.visibleFrame
+        panel.setShowcaseOrigin(NSPoint(x: visible.maxX - panel.frame.width - 40, y: visible.maxY - panel.frame.height - 20))
+        panel.orderFrontRegardless()
+
+        let vmCompact = RecordingControlViewModel(targetName: "区域 700×380")
+        vmCompact.elapsedSeconds = 38
+        vmCompact.isCompact = true
+        let mini = RecordingControlPanelWindow(viewModel: vmCompact)
+        mini.allowCaptureForShowcase()
+        mini.setShowcaseOrigin(NSPoint(x: visible.minX + 40, y: visible.maxY - mini.frame.height - 20))
+        mini.orderFrontRegardless()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+            panel.close(); mini.close(); boundary.close(); bg.close()
+            exit(0)
+        }
+    }
+}
+
+if let demoIdx = CommandLine.arguments.firstIndex(of: "--record-live-demo") {
+    Task { @MainActor in
+        do {
+            let args = CommandLine.arguments
+            let outPath = args.indices.contains(demoIdx + 1) ? args[demoIdx + 1] : "/tmp/snapflow-boundary-demo.mp4"
+            let secStr = args.indices.contains(demoIdx + 2) ? args[demoIdx + 2] : "6"
+            let seconds = Double(secStr) ?? 6
+            guard let screen = NSScreen.main,
+                  let did = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else {
+                throw NSError(domain: "demo", code: 1)
+            }
+            let w: CGFloat = 960, h: CGFloat = 600
+            let local = CGRect(x: screen.frame.width / 2 - w / 2, y: 180, width: w, height: h)
+            let choice = RecordingChoice.area(displayID: did, localRect: local)
+            var cfg = RecordingSessionConfig()
+            cfg.audioMode = .none
+            let coordinator = RecordingSessionCoordinator()
+            coordinator.onShowError = { err in
+                FileHandle.standardError.write("demo error: \(err.localizedDescription)\n".data(using: .utf8)!)
+                exit(3)
+            }
+            _ = coordinator.startRecording(choice: choice, config: cfg, customOutputDirectory: URL(fileURLWithPath: outPath).deletingLastPathComponent())
+            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            coordinator.stopAndSave()
+            var waited: TimeInterval = 0
+            while coordinator.hasActiveSession && waited < 20 {
+                try await Task.sleep(nanoseconds: 250_000_000)
+                waited += 0.25
+            }
+            // 把 coordinator 完成卡片对应的最新文件复制到指定输出路径
+            if let last = coordinator.lastCompletionForTesting?.viewModel.videoURL {
+                let dst = URL(fileURLWithPath: outPath)
+                try? FileManager.default.removeItem(at: dst)
+                try FileManager.default.copyItem(at: last, to: dst)
+                print("DEMO_SAVED " + dst.path + " (boundaryWasActive=" + "\(!coordinator.hasActiveSession)" + ")")
+            } else {
+                print("DEMO_DONE_NO_CARD")
+            }
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("demo failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--record-boundary-smoke") {
+    Task { @MainActor in
+        do {
+            try await RecordingBoundarySmoke.run()
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("Recording boundary smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--annotate-preview") {
+    Task { @MainActor in
+        QuickCopySmoke.presentVisualPreview()
+    }
+}
+
+if CommandLine.arguments.contains("--smart-region-smoke") {
+    Task { @MainActor in
+        do {
+            try await SmartRegionSmoke.run()
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("Smart region smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--auto-stop-smoke") {
+    Task { @MainActor in
+        do {
+            try await RecordingAutoStopSmoke.run()
+            exit(0)
+        } catch {
+            FileHandle.standardError.write("Auto stop smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+            exit(2)
+        }
+    }
+}
+
+if CommandLine.arguments.contains("--quick-copy-smoke") {
+    do {
+        try MainActor.assumeIsolated {
+            try QuickCopySmoke.run()
+        }
+        print("Quick copy & OCR smoke PASS")
+        exit(0)
+    } catch {
+        FileHandle.standardError.write("Quick copy & OCR smoke failed: \(error.localizedDescription)\n".data(using: .utf8)!)
+        exit(2)
+    }
+}
+
+
 application.run()
+
+

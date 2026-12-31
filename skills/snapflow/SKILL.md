@@ -35,7 +35,8 @@ SNAPFLOW="/absolute/path/to/snapflow/bin/snapflow"
 
 ## 安全边界与计费门禁
 
-- 截图、普通录屏、`ocr`、`edit`、`table-shot` 全程本地、不联网、不写剪贴板（仅 `table-shot` 显式加 `--clipboard` 时只读剪贴板表格）。`table-export` 只在用户明确要求时访问给定公开飞书链接。
+- **CLI 与 GUI 剪贴板行为严格隔离**：下述「不写剪贴板」只约束 CLI 与 Agent 自动化命令；自公开内测版 `0.3.0-beta.9`（build 14）起，**GUI** 区域/全屏/窗口截图默认直接纯图复制进剪贴板（不混文件 URL）并还原原前台 App 焦点、不弹卡片，框选按 `T` 或点「提取文字」走本机 Vision 离线 OCR 把纯文本复制进剪贴板（无字保底复制原图、不弹错），原地标注支持快捷键 `R` 方框、`O`/`E` 圆圈、`M` 马赛克、`A` 箭头、`P` 画笔、`Space` 原地画方框（上方 8 色圆点换色，`Enter`/`✓` 带标注合成复制，`⌫` 撤销），点「精修」才进编辑器。用户若在电脑上让你帮他截图后直接粘贴，提醒他直接用 GUI 快捷键 `⌃⌥S`（或兼容键 `⌃⌥1`）框选按 Return/双击/点「✓ 完成复制」即可。GUI 录制面板另有默认关闭的「播完自动停 → 定时自动停」可选开关（按设定秒数自动停止保存，无 CLI 参数；Agent 自动录屏请继续用 CLI `record --duration` / `--duration-minutes` 或 SIGINT/SIGTERM 优雅停止）。
+- 截图、普通录屏、`ocr`、`edit`、`table-shot` 等 **CLI 命令** 全程本地、不联网、不写剪贴板（仅 `table-shot` 显式加 `--clipboard` 时只读剪贴板表格）。`table-export` 只在用户明确要求时访问给定公开飞书链接。
 - **CLI 永不自动上传音频**：`transcribe` 不加 `--confirm-cost`（或加 `--dry-run`）时只返回时长、100 秒分段数和按 0.78 元/小时估算的预算 JSON（`dryRun:true, networkUsed:false`），**零网络、零扣费**。只有用户明确同意预算、且你在命令里显式加 `--confirm-cost` 时，才会把非静音 16kHz 单声道 WAV 段上传到 DeepSeek 官方 `https://api.deepseek.com/v1/tools/asr`。
 - DeepSeek Key 读取顺序：优先读可选环境变量 `SNAPFLOW_DEEPSEEK_API_KEY`（供 Agent/脚本/CI 显式注入、不落盘，也不写进任何日志或报错文本），未设置时读 SnapFlow GUI「语音转写设置…」写入 macOS 钥匙串的条目（服务名 `SnapFlow.DeepSeek`，由 App 自身创建、同签名主体读取免密）。CLI 不写 Key、不弹 Key 输入框；不要改用 `security` 命令往 `SnapFlow.DeepSeek` 塞外部创建的条目（跨主体 ACL 会触发系统密码框）。未配 Key 时 `transcribe --confirm-cost` 返回退出码 2 `INVALID_INPUT` 且不联网。
 - 只有用户明确要求录屏时才执行 `record`：`--duration` 为 1–120 秒，`--duration-minutes` 为 **1–120 分钟**（直接可用，无需 `--allow-experimental-duration`），两者互斥，`--duration-minutes` 只支持 MP4。`record --mode window` 只支持 MP4。不要为逃避时长参数而循环重启短录制拼接。
@@ -89,7 +90,7 @@ WINDOW_ID=12345  # 替换为用户指定窗口的实际 windowID
 "$SNAPFLOW" ocr "$PWD/snapflow-window.png" --json
 ```
 
-检查 `result.text`。无文字返回退出码 7，不要当作成功或反复识别。全程本机 Vision 识别、零费用零上传。小图放大尝试详情见 `attempts` 与 `selectedStrategy`。
+检查 `result.text`（已统一经过 `cleanOCRText` 清洗汉字/中文标点间多余空格，保留英文空格与换行）。无文字返回退出码 7，不要当作成功或反复识别。全程本机 Vision 识别、零费用零上传、不写剪贴板。小图放大尝试详情见 `attempts` 与 `selectedStrategy`。
 
 ### 4. 确定性地编辑图像
 
